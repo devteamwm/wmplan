@@ -1,20 +1,33 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import * as schema from './schema.ts';
+import * as schema from './schema.js';
 
 declare global {
   var _postgresPool: Pool | undefined;
 }
 
+function sanitizeRemoteDatabaseUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    // pg@8.20+ treats sslmode=require in connectionString as strict verify-full,
+    // which rejects Supabase/Neon pooler certs. Strip sslmode and pass explicit ssl config.
+    parsed.searchParams.delete('sslmode');
+    parsed.searchParams.delete('uselibpqcompat');
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 function buildPoolConfig() {
-  const databaseUrl = process.env['DATABASE_URL']?.trim();
+  const rawDatabaseUrl = process.env['DATABASE_URL']?.trim().replace(/^['"]|['"]$/g, '');
   const max = process.env['VERCEL'] ? 5 : 10;
 
-  if (databaseUrl) {
+  if (rawDatabaseUrl) {
     const isLocal =
-      /localhost|127\.0\.0\.1/i.test(databaseUrl) || /sslmode=disable/i.test(databaseUrl);
+      /localhost|127\.0\.0\.1/i.test(rawDatabaseUrl) || /sslmode=disable/i.test(rawDatabaseUrl);
     return {
-      connectionString: databaseUrl,
+      connectionString: isLocal ? rawDatabaseUrl : sanitizeRemoteDatabaseUrl(rawDatabaseUrl),
       ssl: isLocal ? false : { rejectUnauthorized: false },
       max,
       connectionTimeoutMillis: 15000,

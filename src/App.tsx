@@ -108,12 +108,20 @@ export default function App() {
     setAuthError(null);
     try {
       const meRes = await authFetch('/api/me');
-      const meData = (await meRes.json()) as {
+      const meText = await meRes.text();
+      let meData: {
         registered?: boolean;
         email?: string;
         displayName?: string;
         error?: string;
       };
+      try {
+        meData = JSON.parse(meText);
+      } catch {
+        throw new Error(
+          `Server API mengembalikan respons error (HTTP ${meRes.status}). Periksa Environment Variables (DATABASE_URL) dan Runtime Logs di Vercel.`,
+        );
+      }
       if (!meRes.ok) {
         throw new Error(meData.error || 'Gagal memverifikasi akun Google.');
       }
@@ -129,7 +137,15 @@ export default function App() {
 
       setUnregisteredInfo(null);
       const bootRes = await authFetch('/api/bootstrap');
-      const bootData = (await bootRes.json()) as BootstrapPayload & { error?: string };
+      const bootText = await bootRes.text();
+      let bootData: BootstrapPayload & { error?: string };
+      try {
+        bootData = JSON.parse(bootText);
+      } catch {
+        throw new Error(
+          `Server API mengembalikan respons error saat memuat data (HTTP ${bootRes.status}). Periksa Runtime Logs di Vercel.`,
+        );
+      }
       if (!bootRes.ok) {
         throw new Error(bootData.error || 'Gagal memuat workspace perencanaan.');
       }

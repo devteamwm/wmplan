@@ -1,5 +1,5 @@
 import { count } from 'drizzle-orm';
-import { db } from './index.ts';
+import { db } from './index.js';
 import {
   employees,
   masterOptions,
@@ -8,7 +8,7 @@ import {
   programs,
   rabItems,
   users,
-} from './schema.ts';
+} from './schema.js';
 
 const INITIAL_DEPTS = [
   'HR-PD',

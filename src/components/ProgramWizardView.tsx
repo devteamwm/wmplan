@@ -97,6 +97,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
 
   const defaultPic = useMemo(() => {
     if (source?.picName) return source.picName;
+    if (initialDepartment.trim().toLowerCase() === 'legal and compliance') return '';
     const deptEmps = masters.employees.filter(
       (e) => e.active && e.department.toLowerCase() === initialDepartment.toLowerCase(),
     );
@@ -120,6 +121,10 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
 
   const handleDepartmentChange = (nextDept: string) => {
     setDepartment(nextDept);
+    if (nextDept.trim().toLowerCase() === 'legal and compliance') {
+      setPicName('');
+      return;
+    }
     const deptEmps = masters.employees.filter(
       (e) => e.active && e.department.toLowerCase() === nextDept.toLowerCase(),
     );
@@ -282,7 +287,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
   const validateComplete = (): string | null => {
     if (!name.trim()) return 'Nama program wajib diisi.';
     if (!category.trim() || !picName.trim())
-      return 'Kategori program dan nama Penanggung Jawab (PIC) wajib dipilih.';
+      return 'Kategori program dan nama Penanggung Jawab (PIC) wajib diisi.';
     if (validMonths.length === 0) return 'Periode pelaksanaan harus berada di tahun 2027.';
     if (!objective.trim() || !indicator.trim())
       return 'Tujuan program dan indikator keberhasilan wajib diisi.';
@@ -581,12 +586,22 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Penanggung Jawab / PIC (Divisi {department}) *
               </label>
-              <EmployeeCombobox
-                employees={masters.employees}
-                department={department}
-                value={picName}
-                onChange={setPicName}
-              />
+              {department.trim().toLowerCase() === 'legal and compliance' ? (
+                <input
+                  type="text"
+                  value={picName}
+                  onChange={(e) => setPicName(e.target.value)}
+                  placeholder="Masukkan nama Penanggung Jawab / PIC"
+                  className="w-full px-3.5 py-2.5 text-sm border border-[#d6deeb] rounded-lg focus:outline-none focus:border-[#0f2147]"
+                />
+              ) : (
+                <EmployeeCombobox
+                  employees={masters.employees}
+                  department={department}
+                  value={picName}
+                  onChange={setPicName}
+                />
+              )}
             </div>
 
             <div>

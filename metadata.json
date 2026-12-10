@@ -1,0 +1,6 @@
+{
+  "name": "WM Center · Annual Planning & Budgeting 2027",
+  "description": "Platform perencanaan program kerja, penyusunan RAB, Gantt Chart bulanan, dan persetujuan berjenjang (Divisi, BOD, Finance) untuk Wellness Medical Center tahun anggaran 2027.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

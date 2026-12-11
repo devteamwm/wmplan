@@ -414,6 +414,32 @@ export default function App() {
     showToast(`Master data "${name}" ditambahkan.`);
   };
 
+  const handleDeleteMaster = async (
+    kind: 'dept' | 'program_cat' | 'budget_cat' | 'item_cat',
+    name: string,
+  ) => {
+    const res = await authFetch('/api/masters', {
+      method: 'DELETE',
+      body: JSON.stringify({ kind, name }),
+    });
+    const responseBody = await res.text();
+    let data: { error?: string } = {};
+    if (responseBody.trim()) {
+      try {
+        data = JSON.parse(responseBody) as { error?: string };
+      } catch {
+        if (res.ok) {
+          throw new Error('Server mengembalikan respons tidak valid saat menghapus master data.');
+        }
+      }
+    }
+    if (!res.ok) {
+      throw new Error(data.error || `Gagal menghapus master data (HTTP ${res.status}).`);
+    }
+    await loadWorkspace();
+    showToast(`Master data "${name}" berhasil dihapus.`);
+  };
+
   const handleCreateEmployee = async (payload: {
     name: string;
     department: string;
@@ -555,46 +581,46 @@ export default function App() {
       visible: boolean;
     }>;
   }> = [
-    {
-      label: 'Perencanaan 2027',
-      items: [
-        { id: 'dashboard', label: 'Dashboard', icon: BarChart3, visible: true },
-        {
-          id: 'programs',
-          label: user.role === 'Finance' ? 'Antrean & Program' : 'Program Kerja',
-          icon: ClipboardList,
-          count: actionableCount,
-          visible: true,
-        },
-        { id: 'gantt', label: 'Gantt Chart 2027', icon: CalendarRange, visible: true },
-        { id: 'scorecard', label: 'Scorecard & Recap', icon: FileSpreadsheet, visible: true },
-      ],
-    },
-    {
-      label: 'Tata Kelola',
-      items: [
-        {
-          id: 'masters',
-          label: 'Master Data',
-          icon: Database,
-          visible: user.role === 'Superadmin' || user.role === 'BOD' || user.role === 'Finance',
-        },
-        { id: 'audit', label: 'Activity Log', icon: History, visible: true },
-        {
-          id: 'users',
-          label: 'Manajemen Akses',
-          icon: Users,
-          visible: user.role === 'Superadmin' || user.role === 'BOD' || user.isAdmin,
-        },
-        {
-          id: 'database',
-          label: 'Database Viewer',
-          icon: Table2,
-          visible: user.role === 'Superadmin',
-        },
-      ],
-    },
-  ];
+      {
+        label: 'Perencanaan 2027',
+        items: [
+          { id: 'dashboard', label: 'Dashboard', icon: BarChart3, visible: true },
+          {
+            id: 'programs',
+            label: user.role === 'Finance' ? 'Antrean & Program' : 'Program Kerja',
+            icon: ClipboardList,
+            count: actionableCount,
+            visible: true,
+          },
+          { id: 'gantt', label: 'Gantt Chart 2027', icon: CalendarRange, visible: true },
+          { id: 'scorecard', label: 'Scorecard & Recap', icon: FileSpreadsheet, visible: true },
+        ],
+      },
+      {
+        label: 'Tata Kelola',
+        items: [
+          {
+            id: 'masters',
+            label: 'Master Data',
+            icon: Database,
+            visible: user.role === 'Superadmin' || user.role === 'BOD' || user.role === 'Finance',
+          },
+          { id: 'audit', label: 'Activity Log', icon: History, visible: true },
+          {
+            id: 'users',
+            label: 'Manajemen Akses',
+            icon: Users,
+            visible: user.role === 'Superadmin' || user.role === 'BOD' || user.isAdmin,
+          },
+          {
+            id: 'database',
+            label: 'Database Viewer',
+            icon: Table2,
+            visible: user.role === 'Superadmin',
+          },
+        ],
+      },
+    ];
 
   const sectionTitleMap: Record<NavSection, string> = {
     dashboard: 'Dashboard Eksekutif',
@@ -652,17 +678,15 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => navigate(item.id)}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 min-h-[42px] py-2 rounded-lg text-[13.5px] transition-colors ${
-                      active
+                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 min-h-[42px] py-2 rounded-lg text-[13.5px] transition-colors ${active
                         ? 'bg-white/15 text-white font-semibold'
                         : 'text-slate-300 font-medium hover:bg-white/8 hover:text-white'
-                    }`}
+                      }`}
                   >
                     <span className="flex items-center gap-3 min-w-0">
                       <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          active ? 'text-[#f28b28]' : 'text-slate-400'
-                        }`}
+                        className={`w-4 h-4 shrink-0 ${active ? 'text-[#f28b28]' : 'text-slate-400'
+                          }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
@@ -788,11 +812,10 @@ export default function App() {
           <div className="px-4 sm:px-6 lg:px-8 pt-4">
             <div
               role="status"
-              className={`max-w-[1360px] mx-auto px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
-                toast.type === 'err'
+              className={`max-w-[1360px] mx-auto px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${toast.type === 'err'
                   ? 'bg-red-50 border-red-200 text-red-800'
                   : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              }`}
+                }`}
             >
               <span>{toast.text}</span>
               <button
@@ -912,6 +935,7 @@ export default function App() {
               <MasterDataView
                 masters={masters}
                 onAddMaster={handleAddMaster}
+                onDeleteMaster={handleDeleteMaster}
                 onCreateEmployee={handleCreateEmployee}
                 onUpdateEmployee={handleUpdateEmployee}
                 onDeleteEmployee={handleDeleteEmployee}

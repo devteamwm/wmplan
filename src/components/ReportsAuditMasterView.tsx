@@ -315,6 +315,10 @@ interface MasterDataViewProps {
     kind: 'dept' | 'program_cat' | 'budget_cat' | 'item_cat',
     name: string,
   ) => Promise<void>;
+  onDeleteMaster: (
+    kind: 'dept' | 'program_cat' | 'budget_cat' | 'item_cat',
+    name: string,
+  ) => Promise<void>;
   onCreateEmployee: (payload: {
     name: string;
     department: string;
@@ -367,6 +371,7 @@ const MASTER_SECTIONS: Array<{
 export const MasterDataView: React.FC<MasterDataViewProps> = ({
   masters,
   onAddMaster,
+  onDeleteMaster,
   onCreateEmployee,
   onUpdateEmployee,
   onDeleteEmployee,
@@ -393,6 +398,13 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
   const [deletingEmp, setDeletingEmp] = useState<EmployeeRecord | null>(null);
   const [deleteEmpBusy, setDeleteEmpBusy] = useState(false);
+  const [deletingMaster, setDeletingMaster] = useState<{
+    kind: 'dept' | 'program_cat' | 'budget_cat' | 'item_cat';
+    name: string;
+    title: string;
+  } | null>(null);
+  const [deleteMasterBusy, setDeleteMasterBusy] = useState(false);
+  const [deleteMasterError, setDeleteMasterError] = useState<string | null>(null);
 
   const activeDeptValue = empDept || masters.depts[0] || '';
 
@@ -485,6 +497,20 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       setDeletingEmp(null);
     } finally {
       setDeleteEmpBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteMaster = async () => {
+    if (!deletingMaster) return;
+    setDeleteMasterBusy(true);
+    setDeleteMasterError(null);
+    try {
+      await onDeleteMaster(deletingMaster.kind, deletingMaster.name);
+      setDeletingMaster(null);
+    } catch (err: unknown) {
+      setDeleteMasterError(err instanceof Error ? err.message : 'Gagal menghapus master data.');
+    } finally {
+      setDeleteMasterBusy(false);
     }
   };
 
@@ -727,8 +753,23 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
 
                 <ul className="mt-4 divide-y divide-[#eef2f7] max-h-60 overflow-y-auto scroll-thin border-t border-b border-[#eef2f7]">
                   {list.map((name) => (
-                    <li key={name} className="py-2 text-sm text-slate-700">
-                      {name}
+                    <li
+                      key={name}
+                      className="flex items-center justify-between gap-3 py-2 text-sm text-slate-700"
+                    >
+                      <span className="min-w-0 break-words">{name}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteMasterError(null);
+                          setDeletingMaster({ kind: sec.kind, name, title: sec.title });
+                        }}
+                        aria-label={`Hapus ${name} dari ${sec.title}`}
+                        title="Hapus item"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-red-200 bg-white text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -882,6 +923,52 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
                 >
                   {deleteEmpBusy ? 'Menghapus…' : 'Ya, Hapus'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deletingMaster && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0c1b3a]/50"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white border border-[#e4e9f2] rounded-xl max-w-md w-full overflow-hidden shadow-xl">
+            <div className="px-5 py-4 border-b border-[#e4e9f2]">
+              <h3 className="text-sm font-bold text-[#0f2147]">Hapus Item Master Data?</h3>
+            </div>
+            <div className="p-5 space-y-3 text-sm text-slate-700">
+              <p>
+                Hapus <strong className="text-[#0f2147]">{deletingMaster.name}</strong> dari{' '}
+                {deletingMaster.title}?
+              </p>
+              <p className="text-xs text-slate-500">
+                Data pengajuan dan catatan lama yang sudah menggunakan item ini tidak akan berubah.
+              </p>
+              {deleteMasterError && (
+                <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                  {deleteMasterError}
+                </div>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={deleteMasterBusy}
+                  onClick={() => setDeletingMaster(null)}
+                  className="px-3.5 py-2 rounded-lg border border-[#d6deeb] text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteMasterBusy}
+                  onClick={handleConfirmDeleteMaster}
+                  className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                >
+                  {deleteMasterBusy ? 'Menghapus…' : 'Ya, Hapus'}
                 </button>
               </div>
             </div>

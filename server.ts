@@ -26,7 +26,7 @@ async function startServer() {
     });
   }
 
-  const port = Number(process.env.PORT || 3000);
+  const port = Number(process.env.PORT || 4000);
   app.listen(port, '0.0.0.0', () => {
     console.log(`WM Center Planning 2027 server listening on http://0.0.0.0:${port}`);
   });

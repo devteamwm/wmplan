@@ -1494,6 +1494,41 @@ export function createApiApp() {
     }
   });
 
+  app.delete('/api/masters', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
+    try {
+      const user = req.appUser!;
+      if (!['Superadmin', 'BOD', 'Finance'].includes(user.role)) {
+        res.status(403).json({
+          error: 'Hanya Superadmin, BOD, atau Finance yang dapat menghapus Master Data.',
+        });
+        return;
+      }
+
+      const body = req.body as { kind?: string; name?: string };
+      const kind = String(body.kind ?? '');
+      const name = String(body.name ?? '').trim();
+      if (!VALID_MASTER_KINDS.includes(kind as (typeof VALID_MASTER_KINDS)[number]) || !name) {
+        res.status(400).json({ error: 'Jenis dan nama master data wajib valid.' });
+        return;
+      }
+
+      const deleted = await db
+        .delete(masterOptions)
+        .where(and(eq(masterOptions.kind, kind), eq(masterOptions.name, name)))
+        .returning({ id: masterOptions.id });
+
+      if (deleted.length === 0) {
+        res.status(404).json({ error: 'Item master data tidak ditemukan.' });
+        return;
+      }
+
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('DELETE /api/masters error:', error);
+      res.status(500).json({ error: 'Gagal menghapus master data.' });
+    }
+  });
+
   // 11b. Employee Directory (PIC per Divisi & Jabatan) — Superadmin, BOD, Finance
   app.post('/api/employees', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
     try {

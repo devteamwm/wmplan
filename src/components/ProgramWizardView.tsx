@@ -92,6 +92,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
   const source = editingProgram || duplicateSource || null;
   const isEdit = Boolean(editingProgram);
   const isReviewerMode = mode === 'bod_direct' || mode === 'finance_revise';
+  const isSuperadmin = user.role === 'Superadmin' || user.isAdmin;
 
   const initialDepartment = source?.department || user.department || masters.depts[0] || '';
 
@@ -377,9 +378,11 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
       : mode === 'finance_revise'
         ? `Revisi Pengajuan Finance · ${editingProgram?.code || ''}`
         : isEdit
-          ? editingProgram?.status === 'Revision'
-            ? `Revisi Pengajuan · ${editingProgram.code}`
-            : `Edit Draft · ${editingProgram?.code}`
+          ? isSuperadmin
+            ? `Edit Superadmin · ${editingProgram?.code}`
+            : editingProgram?.status === 'Revision'
+              ? `Revisi Pengajuan · ${editingProgram.code}`
+              : `Edit Draft · ${editingProgram?.code}`
           : 'Ajukan Program & RAB Baru';
 
   return (
@@ -546,7 +549,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
               />
             </div>
 
-            {mode === 'bod_direct' && (
+            {(mode === 'bod_direct' || isSuperadmin) && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Divisi Pelaksana *
@@ -1132,7 +1135,11 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
             >
               <Save className="w-4 h-4 shrink-0" />
               <span>
-                {editingProgram?.status === 'Revision' ? 'Simpan Perubahan' : 'Simpan Draft'}
+                {isSuperadmin
+                  ? 'Simpan Perubahan'
+                  : editingProgram?.status === 'Revision'
+                    ? 'Simpan Perubahan'
+                    : 'Simpan Draft'}
               </span>
             </button>
           )}
@@ -1190,7 +1197,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
                 <span>{busy ? 'Menyimpan…' : 'Simpan Revisi & Kirim ke BOD'}</span>
               </button>
             </>
-          ) : (
+          ) : isSuperadmin ? null : (
             <button
               type="button"
               disabled={busy}

@@ -672,18 +672,23 @@ export function createApiApp() {
         return;
       }
 
-      if (user.role !== 'Divisi' || existing.department !== user.department) {
+      const isSuperadmin = user.role === 'Superadmin' || user.isAdmin;
+
+      if (!isSuperadmin && (user.role !== 'Divisi' || existing.department !== user.department)) {
         res.status(403).json({ error: 'Anda tidak memiliki izin mengubah pengajuan divisi lain.' });
         return;
       }
 
-      if (!['Draft', 'Revision'].includes(existing.status)) {
+      if (!isSuperadmin && !['Draft', 'Revision'].includes(existing.status)) {
         res.status(400).json({ error: 'Hanya program berstatus Draft atau Revisi yang dapat diedit.' });
         return;
       }
 
       const body = req.body as Record<string, unknown>;
       const submit = Boolean(body.submit);
+      const department = isSuperadmin
+        ? String(body.department ?? existing.department).trim() || existing.department
+        : existing.department;
       const name = String(body.name ?? existing.name).trim();
       const category = String(body.category ?? existing.category).trim();
       const executionType = String(body.executionType ?? existing.executionType) as ProgramRecord['executionType'];
@@ -738,12 +743,18 @@ export function createApiApp() {
         }
       }
 
-      const nextStatus: ProgramStatus = submit ? 'Submitted' : (existing.status as ProgramStatus);
+      const nextStatus: ProgramStatus =
+        isSuperadmin
+          ? (existing.status as ProgramStatus)
+          : submit
+            ? 'Submitted'
+            : (existing.status as ProgramStatus);
       const wasRevision = existing.status === 'Revision';
 
       await db
         .update(programs)
         .set({
+          department,
           name,
           category,
           executionType,
@@ -783,7 +794,9 @@ export function createApiApp() {
       await recordLog(
         id,
         user,
-        submit
+        isSuperadmin
+          ? 'Superadmin memperbarui detail program & RAB'
+          : submit
           ? wasRevision
             ? 'Hasil revisi program & RAB diajukan ulang ke BOD'
             : 'Pengajuan program & RAB dikirim ke BOD'

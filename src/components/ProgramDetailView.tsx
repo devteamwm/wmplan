@@ -69,7 +69,10 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
     user.role === 'BOD' &&
     ['Submitted', 'Finance_Revised', 'Finance_Review'].includes(program.status);
   const canFinanceEdit = user.role === 'Finance' && program.status === 'Finance_Review';
-  const canDivisiEdit = user.role === 'Divisi' && ['Draft', 'Revision'].includes(program.status);
+  const canDivisiEdit =
+    (user.role === 'Divisi' && ['Draft', 'Revision'].includes(program.status)) ||
+    user.role === 'Superadmin' ||
+    user.isAdmin;
 
   // 3-Stage Approval Pipeline State
   const pipelineStages = useMemo(() => {
@@ -194,7 +197,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
                     : 'Edit & Lanjutkan Draft'}
                 </span>
               </button>
-              {program.status === 'Draft' && (
+              {user.role === 'Divisi' && program.status === 'Draft' && (
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}

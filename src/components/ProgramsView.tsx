@@ -448,7 +448,9 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                     );
                     const checked = selectedEligibleIds.includes(p.id);
                     const canDivisiEdit =
-                      user.role === 'Divisi' && ['Draft', 'Revision'].includes(p.status);
+                      (user.role === 'Divisi' && ['Draft', 'Revision'].includes(p.status)) ||
+                      user.role === 'Superadmin' ||
+                      user.isAdmin;
 
                     return (
                       <tr
@@ -622,7 +624,9 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                 );
                 const checked = selectedEligibleIds.includes(p.id);
                 const canDivisiEdit =
-                  user.role === 'Divisi' && ['Draft', 'Revision'].includes(p.status);
+                  (user.role === 'Divisi' && ['Draft', 'Revision'].includes(p.status)) ||
+                  user.role === 'Superadmin' ||
+                  user.isAdmin;
 
                 return (
                   <div key={p.id} className="p-4 space-y-2.5">

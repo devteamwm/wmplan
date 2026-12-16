@@ -863,6 +863,8 @@ export default function App() {
 
           {section === 'wizard' &&
             (user.role === 'Divisi' ||
+              user.role === 'Superadmin' ||
+              user.isAdmin ||
               (user.role === 'BOD' && wizardMode === 'bod_direct') ||
               (user.role === 'Finance' && wizardMode === 'finance_revise')) && (
               <ProgramWizardView

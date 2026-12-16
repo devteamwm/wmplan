@@ -312,8 +312,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ) : (
               <>
                 Terdapat <strong>{model.pendingActionRows.length} pengajuan</strong> menunggu
-                keputusan BOD. {model.excluded.length} pengajuan revisi/ditolak tidak dihitung dalam
-                total anggaran aktif.
+                keputusan BOD. {model.drafts.length} draft lintas divisi tersedia untuk dilihat dan{' '}
+                {model.excluded.length} pengajuan revisi/ditolak tidak dihitung dalam total anggaran aktif.
               </>
             )}
           </span>
@@ -1421,7 +1421,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <option value="Diajukan">Diajukan (Aktif + Disetujui)</option>
                   <option value="Semua status">Semua Status</option>
-                  {user.role === 'Divisi' && <option value="Draft">Draft Divisi</option>}
+                  {(user.role === 'Divisi' ||
+                    user.role === 'BOD' ||
+                    user.role === 'Superadmin') && (
+                    <option value="Draft">
+                      {user.role === 'Divisi' ? 'Draft Divisi' : 'Draft'}
+                    </option>
+                  )}
                 </select>
               </div>
               <div className="flex items-center justify-end gap-2.5 pt-2">

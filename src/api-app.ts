@@ -165,6 +165,11 @@ async function loadProgramsForUser(user: AppUser): Promise<ProgramRecord[]> {
         .select()
         .from(programs)
         .orderBy(desc(programs.updatedAt), desc(programs.id));
+    } else if (user.role === 'BOD') {
+      programRows = await db
+        .select()
+        .from(programs)
+        .orderBy(desc(programs.updatedAt), desc(programs.id));
     } else {
       programRows = await db
         .select()

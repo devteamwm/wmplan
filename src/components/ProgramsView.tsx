@@ -197,6 +197,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
     }
     return [
       { key: 'Semua', label: `Semua (${counts.all})` },
+      { key: 'Draft', label: `Draft (${counts.draft})` },
       { key: 'NeedsBOD', label: `Siap Review BOD (${counts.needsBod})` },
       { key: 'Finance_Review', label: `Di Finance (${counts.financeReview})` },
       { key: 'Revision', label: `Revisi Divisi (${counts.revision})` },

@@ -771,11 +771,11 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={downloadRabCsvTemplate}
+                onClick={() => downloadRabCsvTemplate(masters.itemCats, validMonths[0] || startMonth)}
                 className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-[#d6deeb] text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Template CSV</span>
+                <span>Template XLSX</span>
               </button>
               <button
                 type="button"
@@ -788,7 +788,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,text/csv"
+                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 onChange={handleCsvImport}
                 className="hidden"
               />

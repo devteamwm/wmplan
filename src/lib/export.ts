@@ -4,9 +4,11 @@ import {
   departmentGroup,
   isBudgetIncludedStatus,
   itemAllocationMonths,
+  monthLabel,
   type ProgramRecord,
   type RabItem,
 } from '../shared/planning.ts';
+import * as XLSX from 'xlsx';
 
 function escapeXml(s: unknown): string {
   return String(s ?? '')
@@ -82,7 +84,10 @@ export function buildExportRows(
   return rows;
 }
 
-function buildXlsxBlob(rows: Array<Array<string | number>>): Blob {
+function buildXlsxBlob(
+  rows: Array<Array<string | number>>,
+  validations: Array<{ sqref: string; formula: string }> = [],
+): Blob {
   const ct = 'http://schemas.openxmlformats.org/package/2006/content-types';
   const rel = 'http://schemas.openxmlformats.org/package/2006/relationships';
   const doc = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -103,12 +108,22 @@ function buildXlsxBlob(rows: Array<Array<string | number>>): Blob {
     )
     .join('');
 
+  const validationXml =
+    validations.length > 0
+      ? `<dataValidations count="${validations.length}">${validations
+          .map(
+            (validation, idx) =>
+              `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="${validation.sqref}" dataValidationId="${idx + 1}"><formula1>&quot;${escapeXml(validation.formula)}&quot;</formula1></dataValidation>`,
+          )
+          .join('')}</dataValidations>`
+      : '';
+
   const entries: Record<string, string> = {
     '[Content_Types].xml': `<Types xmlns="${ct}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
     '_rels/.rels': `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${doc}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     'xl/workbook.xml': `<workbook xmlns="${ss}" xmlns:r="${doc}"><sheets><sheet name="Anggaran 2027" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${doc}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
-    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${ss}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="18" width="22" customWidth="1"/></cols><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:R${rows.length}"/></worksheet>`,
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${ss}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="18" width="22" customWidth="1"/></cols><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:${String.fromCharCode(64 + rows[0].length)}${rows.length}"/>${validationXml}</worksheet>`,
   };
 
   const enc = new TextEncoder();
@@ -210,12 +225,54 @@ export function downloadExport(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function downloadRabCsvTemplate(): void {
-  const csv = 'Uraian,Kategori,Qty,Satuan,Harga,Catatan\nHonor Narasumber,Training,2,sesi,2500000,Contoh item RAB';
+export function downloadRabCsvTemplate(
+  allowedCategories: string[] = [],
+  defaultMonth = '2027-01',
+): void {
+  const category = allowedCategories[0] || 'Operasional';
+  const rows: Array<Array<string | number>> = [
+    [
+      'Uraian Kebutuhan',
+      'Kategori Kebutuhan',
+      'Alokasi Waktu',
+      'Bulan Pembebanan',
+      'Qty',
+      'Satuan',
+      'Harga Satuan (Rp)',
+      'Catatan Item',
+    ],
+    [
+      'Honor Narasumber',
+      category,
+      'Sekali saja',
+      defaultMonth,
+      '2',
+      'sesi',
+      '2500000',
+      'Contoh item RAB',
+    ],
+  ];
+
+  const blob = buildXlsxBlob(rows, [
+    {
+      sqref: 'B2:B1000',
+      formula: allowedCategories.length > 0
+        ? allowedCategories.join(',')
+        : 'Operasional',
+    },
+    {
+      sqref: 'C2:C1000',
+      formula: 'Sekali saja,Setiap pelaksanaan,Bulan tertentu',
+    },
+    {
+      sqref: 'D2:D1000',
+      formula: MONTHS_2027.join(','),
+    },
+  ]);
   const a = document.createElement('a');
-  const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+  const url = URL.createObjectURL(blob);
   a.href = url;
-  a.download = 'template-rab-wmcenter-2027.csv';
+  a.download = 'template-rab-wmcenter-2027.xlsx';
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -227,22 +284,97 @@ export async function parseRabCsvFile(
   allowedCategories: string[],
   defaultMonth: string,
 ): Promise<RabItem[]> {
-  const text = await file.text();
-  const lines = text.replace(/^\ufeff/, '').trim().split(/\r?\n/).slice(1);
-  return lines
+  let lines: string[];
+  if (file.name.toLowerCase().endsWith('.xlsx')) {
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const sheetName = workbook.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[sheetName], {
+      header: 1,
+      defval: '',
+    });
+    lines = rows
+      .map((row) =>
+        row
+          .map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`)
+          .join(','),
+      )
+      .filter((line) => line.replace(/[,"]/g, '').trim());
+  } else {
+    const text = await file.text();
+    lines = text.replace(/^\ufeff/, '').trim().split(/\r?\n/).filter((line) => line.trim());
+  }
+  const parseCsvLine = (line: string): string[] => {
+    const cols: string[] = [];
+    let value = '';
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"' ) {
+        if (quoted && line[i + 1] === '"') {
+          value += '"';
+          i++;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (char === ',' && !quoted) {
+        cols.push(value.trim());
+        value = '';
+      } else {
+        value += char;
+      }
+    }
+    cols.push(value.trim());
+    return cols;
+  };
+
+  const header = parseCsvLine(lines[0] || '');
+  const normalizedHeader = header.map((value) => value.toLowerCase());
+  const findIndex = (...names: string[]) =>
+    normalizedHeader.findIndex((value) => names.some((name) => value.includes(name)));
+
+  const nameIndex = findIndex('uraian');
+  const categoryIndex = findIndex('kategori kebutuhan', 'kategori');
+  const allocationIndex = findIndex('alokasi');
+  const monthIndex = findIndex('bulan');
+  const qtyIndex = findIndex('qty', 'quantity');
+  const unitIndex = findIndex('satuan');
+  const priceIndex = findIndex('harga');
+  const noteIndex = findIndex('catatan');
+  const hasStandardHeader =
+    nameIndex >= 0 && categoryIndex >= 0 && qtyIndex >= 0 && unitIndex >= 0 && priceIndex >= 0;
+  const dataLines = hasStandardHeader ? lines.slice(1) : lines;
+
+  return dataLines
     .map((line) => {
-      const cols = (line.match(/("(?:[^"]|"")*"|[^,]*)(,|$)/g) || []).map((v) =>
-        v.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"').trim(),
+      const cols = parseCsvLine(line);
+      const get = (index: number, legacyIndex: number) => cols[index >= 0 ? index : legacyIndex] || '';
+      const rawAllocation = get(allocationIndex, 2);
+      const allocation = (
+        ['Sekali saja', 'Setiap pelaksanaan', 'Bulan tertentu'].includes(rawAllocation)
+          ? rawAllocation
+          : 'Sekali saja'
+      ) as RabItem['allocation'];
+      const rawMonth = get(monthIndex, -1).trim();
+      const normalizedRawMonth = rawMonth.toLowerCase();
+      const monthMatch = MONTHS_2027.find(
+        (month) =>
+          month === rawMonth ||
+          monthLabel(month).toLowerCase() === normalizedRawMonth,
       );
       return {
-        name: cols[0] || '',
-        category: allowedCategories.includes(cols[1]) ? cols[1] : allowedCategories[0] || 'Operasional',
-        allocation: 'Sekali saja' as const,
-        month: defaultMonth || '2027-01',
-        qty: Math.max(1, Number(cols[2]) || 1),
-        unit: cols[3] || 'paket',
-        unitPrice: Math.max(0, Number(cols[4]) || 0),
-        note: cols[5] || '',
+        name: get(nameIndex, 0),
+        category: allowedCategories.includes(get(categoryIndex, 1))
+          ? get(categoryIndex, 1)
+          : allowedCategories[0] || 'Operasional',
+        allocation,
+        month: monthMatch || (MONTHS_2027.includes(rawMonth) ? rawMonth : defaultMonth || '2027-01'),
+        qty: Math.max(1, Number(String(get(qtyIndex, 2)).replace(/[^\d.,]/g, '').replace(',', '.')) || 1),
+        unit: get(unitIndex, 3) || 'paket',
+        unitPrice: Math.max(
+          0,
+          Number(String(get(priceIndex, 4)).replace(/[^\d]/g, '')) || 0,
+        ),
+        note: get(noteIndex, 5),
       };
     })
     .filter((i) => i.name.length > 0);

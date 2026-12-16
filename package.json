@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "db:push": "drizzle-kit push --config=src/db/drizzle.config.ts",
-"db:seed": "tsx --env-file=.env -e \"import { ensureSeeded } from './src/db/seed.js'; import { db } from './src/db/index.js'; import { programs, users } from './src/db/schema.js'; import { count } from 'drizzle-orm'; ensureSeeded().then(async () => { const [p] = await db.select({ c: count() }).from(programs); const [u] = await db.select({ c: count() }).from(users); console.log('Seeding selesai! Total programs:', p.c, '| Total users:', u.c); process.exit(0); }).catch((e) => { console.error(e); process.exit(1); });\""  },
+    "db:seed": "tsx --env-file=.env -e \"import { ensureSeeded } from './src/db/seed.js'; import { db } from './src/db/index.js'; import { programs, users } from './src/db/schema.js'; import { count } from 'drizzle-orm'; ensureSeeded().then(async () => { const [p] = await db.select({ c: count() }).from(programs); const [u] = await db.select({ c: count() }).from(users); console.log('Seeding selesai! Total programs:', p.c, '| Total users:', u.c); process.exit(0); }).catch((e) => { console.error(e); process.exit(1); });\""
+  },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@supabase/ssr": "^0.12.7",
@@ -28,7 +29,8 @@
     "motion": "^12.23.24",
     "pg": "^8.23.1",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1"
+    "react-dom": "^19.0.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

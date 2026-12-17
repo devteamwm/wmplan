@@ -18,6 +18,7 @@ export const users = pgTable('users', {
   displayName: text('display_name').notNull(),
   role: text('role').notNull(), // 'Divisi' | 'BOD' | 'Finance'
   department: text('department'), // Required when role === 'Divisi'
+  departments: text('departments').array().notNull().default([]),
   isAdmin: boolean('is_admin').notNull().default(false),
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),

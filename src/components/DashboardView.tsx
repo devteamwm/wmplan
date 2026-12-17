@@ -261,7 +261,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             Ringkasan perencanaan program &amp; anggaran 2027 ·{' '}
-            {user.role === 'Divisi' ? `Divisi ${user.department}` : 'Konsolidasi seluruh divisi'}
+            {user.role === 'Divisi'
+              ? `Divisi ${user.departments.join(', ') || user.department || '—'}`
+              : 'Konsolidasi seluruh divisi'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -300,7 +302,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <span>
             {user.role === 'Divisi' ? (
               <>
-                Menampilkan pengajuan khusus divisi <strong>{user.department}</strong>.{' '}
+                Menampilkan pengajuan khusus divisi{' '}
+                <strong>{user.departments.join(', ') || user.department || '—'}</strong>.{' '}
                 {model.drafts.length} draft dan {model.excluded.length} revisi/ditolak tidak
                 dihitung dalam total anggaran diajukan.
               </>

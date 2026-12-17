@@ -17,7 +17,7 @@ interface UsersAccessViewProps {
     payload: {
       displayName: string;
       role: UserRole;
-      department: string | null;
+      departments: string[];
       active: boolean;
     },
   ) => Promise<void>;
@@ -26,6 +26,12 @@ interface UsersAccessViewProps {
 
 const BASE_ROLES: UserRole[] = ['Divisi', 'BOD', 'Finance'];
 const ALL_ROLES: UserRole[] = ['Divisi', 'BOD', 'Finance', 'Superadmin'];
+
+function formatDepartments(user: AppUser): string {
+  const departments =
+    user.departments.length > 0 ? user.departments : user.department ? [user.department] : [];
+  return departments.join(', ') || '—';
+}
 
 export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
   currentUser,
@@ -48,7 +54,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
   const [editing, setEditing] = useState<AppUser | null>(null);
   const [editName, setEditName] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('Divisi');
-  const [editDept, setEditDept] = useState('');
+  const [editDepartments, setEditDepartments] = useState<string[]>([]);
   const [editActive, setEditActive] = useState(true);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -89,7 +95,9 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
     setEditing(u);
     setEditName(u.displayName);
     setEditRole(u.role);
-    setEditDept(u.department || masters.depts[0] || '');
+    setEditDepartments(
+      u.departments.length > 0 ? u.departments : u.department ? [u.department] : [],
+    );
     setEditActive(u.active);
     setEditError(null);
   };
@@ -97,8 +105,8 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
   const handleUpdate = async () => {
     if (!editing) return;
     setEditError(null);
-    if (editRole === 'Divisi' && !editDept) {
-      setEditError('Pilih divisi untuk role Divisi.');
+    if (editRole === 'Divisi' && editDepartments.length === 0) {
+      setEditError('Pilih minimal satu divisi untuk role Divisi.');
       return;
     }
     setEditBusy(true);
@@ -106,7 +114,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
       await onUpdateUser(editing.id, {
         displayName: editName.trim() || editing.displayName,
         role: editRole,
-        department: editRole === 'Divisi' ? editDept : null,
+        departments: editRole === 'Divisi' ? editDepartments : [],
         active: editActive,
       });
       setEditing(null);
@@ -286,7 +294,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
                       {u.isAdmin ? ' · Admin' : ''}
                     </td>
                     <td className="py-3.5 px-3 text-xs text-slate-600">
-                      {u.role === 'Divisi' ? u.department || '—' : 'Seluruh Divisi'}
+                      {u.role === 'Divisi' ? formatDepartments(u) : 'Seluruh Divisi'}
                     </td>
                     <td className="py-3.5 px-3 text-xs font-semibold">
                       <span className={u.active ? 'text-emerald-700' : 'text-red-600'}>
@@ -353,7 +361,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
                       {u.role}
                       {u.isAdmin ? ' · Admin' : ''}
                     </span>{' '}
-                    · {u.role === 'Divisi' ? u.department || '—' : 'Seluruh Divisi'}
+                    · {u.role === 'Divisi' ? formatDepartments(u) : 'Seluruh Divisi'}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -425,18 +433,34 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
 
               {editRole === 'Divisi' && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Divisi</label>
-                  <select
-                    value={editDept}
-                    onChange={(e) => setEditDept(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-[#d6deeb] rounded-lg bg-white"
-                  >
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Divisi yang dapat diakses *
+                  </label>
+                  <div className="max-h-48 overflow-y-auto rounded-lg border border-[#d6deeb] divide-y divide-[#eef2f7]">
                     {masters.depts.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
+                      <label key={d} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={editDepartments.includes(d)}
+                          onChange={(e) =>
+                            setEditDepartments((current) =>
+                              e.target.checked
+                                ? [...current, d]
+                                : current.filter((department) => department !== d),
+                            )
+                          }
+                          className="rounded border-slate-300"
+                        />
+                        <span>{d}</span>
+                      </label>
                     ))}
-                  </select>
+                    {masters.depts.length === 0 && (
+                      <div className="px-3 py-2 text-xs text-slate-500">Belum ada data divisi.</div>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Pilih satu atau lebih divisi untuk membatasi akses pengguna.
+                  </p>
                 </div>
               )}
 

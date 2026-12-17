@@ -48,13 +48,19 @@ function formatWibDate(): string {
 }
 
 function toAppUser(row: typeof users.$inferSelect): AppUser {
+  const departments = row.departments?.length
+    ? row.departments
+    : row.department
+      ? [row.department]
+      : [];
   return {
     id: row.id,
     uid: row.uid,
     email: row.email,
     displayName: row.displayName,
     role: row.role as UserRole,
-    department: row.department,
+    department: row.department ?? departments[0] ?? null,
+    departments,
     isAdmin: row.isAdmin,
     active: row.active,
     createdAt: row.createdAt?.toISOString(),
@@ -154,11 +160,11 @@ async function loadProgramsForUser(user: AppUser): Promise<ProgramRecord[]> {
   try {
     let programRows: Array<typeof programs.$inferSelect>;
     if (user.role === 'Divisi') {
-      if (!user.department) return [];
+      if (user.departments.length === 0) return [];
       programRows = await db
         .select()
         .from(programs)
-        .where(eq(programs.department, user.department))
+        .where(inArray(programs.department, user.departments))
         .orderBy(desc(programs.updatedAt), desc(programs.id));
     } else if (user.role === 'Superadmin') {
       programRows = await db
@@ -280,7 +286,9 @@ async function loadNotificationsForUser(user: AppUser) {
         user.role === 'Divisi'
           ? and(
               eq(notifications.targetRole, 'Divisi'),
-              eq(notifications.targetDepartment, user.department || ''),
+              user.departments.length > 0
+                ? inArray(notifications.targetDepartment, user.departments)
+                : eq(notifications.targetDepartment, ''),
             )
           : eq(notifications.targetRole, user.role);
 
@@ -341,7 +349,9 @@ async function recordLog(
 ): Promise<void> {
   try {
     const roleLabel =
-      user.role === 'Divisi' && user.department ? `Divisi (${user.department})` : user.role;
+      user.role === 'Divisi' && user.departments.length > 0
+        ? `Divisi (${user.departments.join(', ')})`
+        : user.role;
     await db.insert(programLogs).values({
       programId,
       actorEmail: user.email,
@@ -524,7 +534,7 @@ export function createApiApp() {
   app.post('/api/programs', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
     try {
       const user = req.appUser!;
-      if (user.role !== 'Divisi' || !user.department) {
+      if (user.role !== 'Divisi' || user.departments.length === 0) {
         res.status(403).json({ error: 'Hanya peran Divisi yang dapat mengajukan program baru.' });
         return;
       }
@@ -596,7 +606,7 @@ export function createApiApp() {
         .insert(programs)
         .values({
           code,
-          department: user.department,
+          department: user.department ?? user.departments[0],
           name,
           category: category || 'Operasional',
           executionType,
@@ -644,7 +654,7 @@ export function createApiApp() {
           programId: created.id,
           programCode: created.code,
           title: `Pengajuan Baru · ${created.name}`,
-          message: `Divisi ${user.department} mengajukan program baru untuk review BOD.`,
+          message: `Divisi ${created.department} mengajukan program baru untuk review BOD.`,
           kind: 'submitted',
         });
       }
@@ -674,7 +684,7 @@ export function createApiApp() {
 
       const isSuperadmin = user.role === 'Superadmin' || user.isAdmin;
 
-      if (!isSuperadmin && (user.role !== 'Divisi' || existing.department !== user.department)) {
+      if (!isSuperadmin && (user.role !== 'Divisi' || !user.departments.includes(existing.department))) {
         res.status(403).json({ error: 'Anda tidak memiliki izin mengubah pengajuan divisi lain.' });
         return;
       }
@@ -809,7 +819,7 @@ export function createApiApp() {
           programId: id,
           programCode: existing.code,
           title: wasRevision ? `Pengajuan Ulang Revisi · ${name}` : `Pengajuan Baru · ${name}`,
-          message: `Divisi ${user.department} telah mengirim ${wasRevision ? 'perbaikan revisi' : 'pengajuan baru'} untuk ditinjau BOD.`,
+          message: `Divisi ${existing.department} telah mengirim ${wasRevision ? 'perbaikan revisi' : 'pengajuan baru'} untuk ditinjau BOD.`,
           kind: 'submitted',
         });
       }
@@ -837,7 +847,7 @@ export function createApiApp() {
         return;
       }
 
-      if (user.role !== 'Divisi' || existing.department !== user.department) {
+      if (user.role !== 'Divisi' || !user.departments.includes(existing.department)) {
         res.status(403).json({ error: 'Anda tidak memiliki izin menghapus program ini.' });
         return;
       }
@@ -870,7 +880,7 @@ export function createApiApp() {
         res.status(404).json({ error: 'Program tidak ditemukan.' });
         return;
       }
-      if (user.role !== 'Divisi' || existing.department !== user.department || !['Draft', 'Revision'].includes(existing.status)) {
+      if (user.role !== 'Divisi' || !user.departments.includes(existing.department) || !['Draft', 'Revision'].includes(existing.status)) {
         res.status(403).json({ error: 'Hanya draft atau program revisi milik divisi Anda yang dapat digeser.' });
         return;
       }
@@ -1464,7 +1474,9 @@ export function createApiApp() {
           user.role === 'Divisi'
             ? and(
                 eq(notifications.targetRole, 'Divisi'),
-                eq(notifications.targetDepartment, user.department || ''),
+                user.departments.length > 0
+                  ? inArray(notifications.targetDepartment, user.departments)
+                  : eq(notifications.targetDepartment, ''),
               )
             : eq(notifications.targetRole, user.role);
 
@@ -1786,11 +1798,13 @@ export function createApiApp() {
         displayName?: string;
         role?: UserRole;
         department?: string | null;
+        departments?: string[];
       };
       const email = String(body.email ?? '').trim().toLowerCase();
       const displayName = String(body.displayName ?? '').trim();
       const role = body.role as UserRole;
       const department = role === 'Divisi' ? String(body.department ?? '').trim() : null;
+      const departments = role === 'Divisi' && department ? [department] : [];
 
       if (!email || !email.includes('@')) {
         res.status(400).json({ error: 'Masukkan alamat email Google yang valid.' });
@@ -1822,6 +1836,7 @@ export function createApiApp() {
           displayName: displayName || email.split('@')[0],
           role,
           department,
+          departments,
           isAdmin: role === 'Superadmin',
           active: true,
         })
@@ -1831,6 +1846,7 @@ export function createApiApp() {
             displayName: displayName || email.split('@')[0],
             role,
             department,
+            departments,
             isAdmin: role === 'Superadmin' ? true : existingByEmail?.isAdmin ?? false,
             active: true,
             updatedAt: new Date(),
@@ -1864,6 +1880,7 @@ export function createApiApp() {
         displayName?: string;
         role?: UserRole;
         department?: string | null;
+        departments?: string[];
         active?: boolean;
       };
 
@@ -1880,12 +1897,32 @@ export function createApiApp() {
         res.status(403).json({ error: 'Hanya Superadmin yang dapat mengelola role Superadmin.' });
         return;
       }
-      const nextDept =
-        nextRole === 'Divisi' ? String(body.department ?? target.department ?? '').trim() : null;
-      if (nextRole === 'Divisi' && !nextDept) {
-        res.status(400).json({ error: 'Divisi wajib dipilih untuk role Divisi.' });
+      const requestedDepartments = Array.isArray(body.departments)
+        ? body.departments
+        : body.department !== undefined
+          ? [body.department]
+          : target.departments?.length
+            ? target.departments
+            : target.department
+              ? [target.department]
+              : [];
+      const nextDepartments =
+        nextRole === 'Divisi'
+          ? [...new Set(requestedDepartments
+              .filter((department): department is string => typeof department === 'string')
+              .map((department) => department.trim())
+              .filter(Boolean))]
+          : [];
+      if (nextRole === 'Divisi' && nextDepartments.length === 0) {
+        res.status(400).json({ error: 'Pilih minimal satu divisi untuk role Divisi.' });
         return;
       }
+      const nextDept =
+        nextRole === 'Divisi'
+          ? target.department && nextDepartments.includes(target.department)
+            ? target.department
+            : nextDepartments[0]
+          : null;
       const nextActive = typeof body.active === 'boolean' ? body.active : target.active;
       if (target.id === actor.id && !nextActive) {
         res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun Anda sendiri.' });
@@ -1898,6 +1935,7 @@ export function createApiApp() {
           displayName: String(body.displayName ?? target.displayName).trim() || target.displayName,
           role: nextRole,
           department: nextDept,
+          departments: nextDepartments,
           isAdmin: nextRole === 'Superadmin' ? true : target.isAdmin,
           active: nextActive,
           updatedAt: new Date(),

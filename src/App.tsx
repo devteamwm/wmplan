@@ -524,7 +524,7 @@ export default function App() {
     payload: {
       displayName: string;
       role: UserRole;
-      department: string | null;
+      departments: string[];
       active: boolean;
     },
   ) => {
@@ -729,7 +729,11 @@ export default function App() {
             <div className="text-xs font-semibold text-white truncate">{user.displayName}</div>
             <div className="text-[11px] text-slate-300 truncate">
               {user.role}
-              {user.role === 'Divisi' && user.department ? ` · ${user.department}` : ''}
+              {user.role === 'Divisi' && user.departments.length > 0
+                ? ` · ${user.departments.join(', ')}`
+                : user.role === 'Divisi' && user.department
+                  ? ` · ${user.department}`
+                  : ''}
             </div>
             <div className="text-[10.5px] text-slate-400 font-mono-num truncate">
               {user.email}
@@ -814,7 +818,11 @@ export default function App() {
                 <div className="text-xs font-semibold text-[#0f2147]">{user.displayName}</div>
                 <div className="text-[11px] text-slate-500">
                   {user.role}
-                  {user.role === 'Divisi' && user.department ? ` · ${user.department}` : ''}
+                  {user.role === 'Divisi' && user.departments.length > 0
+                    ? ` · ${user.departments.join(', ')}`
+                    : user.role === 'Divisi' && user.department
+                      ? ` · ${user.department}`
+                      : ''}
                 </div>
               </div>
               <div className="w-8 h-8 rounded-lg bg-[#eef2f9] border border-[#dce4f2] flex items-center justify-center text-[11px] font-bold text-[#0f2147] shrink-0">

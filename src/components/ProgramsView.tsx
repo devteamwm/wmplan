@@ -218,7 +218,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
         <div>
           <h1 className="text-2xl font-bold text-[#0f2147] tracking-tight">
             {user.role === 'Divisi'
-              ? `Pengajuan Program · ${user.department}`
+              ? `Pengajuan Program · ${user.departments.join(', ') || user.department || '—'}`
               : user.role === 'Finance'
                 ? 'Antrean Revisi & Daftar Pengajuan'
                 : 'Seluruh Pengajuan Program 2027'}

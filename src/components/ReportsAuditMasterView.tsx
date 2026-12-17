@@ -94,7 +94,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             {user.role === 'Divisi'
-              ? `Rekapitulasi program dan realisasi persetujuan anggaran untuk ${user.department}.`
+              ? `Rekapitulasi program dan realisasi persetujuan anggaran untuk ${user.departments.join(', ') || user.department || '—'}.`
               : 'Ringkasan pengajuan per divisi, proporsi anggaran, dan ekspor laporan Excel / CSV.'}
           </p>
         </div>

@@ -20,6 +20,7 @@ export interface AppUser {
   displayName: string;
   role: UserRole;
   department: string | null;
+  departments: string[];
   isAdmin: boolean;
   active: boolean;
   createdAt?: string;

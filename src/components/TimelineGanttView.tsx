@@ -42,6 +42,14 @@ export const TimelineGanttView: React.FC<TimelineGanttViewProps> = ({
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('Semua');
   const [quarterFilter, setQuarterFilter] = useState('Semua');
+  const departmentOptions =
+    user.role === 'Divisi'
+      ? user.departments.length > 0
+        ? user.departments
+        : user.department
+          ? [user.department]
+          : []
+      : masters.depts;
   const [draggedId, setDraggedId] = useState<number | null>(null);
   const [movingId, setMovingId] = useState<number | null>(null);
   const [revModal, setRevModal] = useState<ProgramRecord | null>(null);
@@ -123,20 +131,22 @@ export const TimelineGanttView: React.FC<TimelineGanttViewProps> = ({
               className="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm border border-[#d6deeb] rounded-lg focus:outline-none focus:border-[#0f2147]"
             />
           </div>
-          {user.role !== 'Divisi' && (
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-600 whitespace-nowrap">
+            Filter Divisi
             <select
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
+              aria-label="Filter Divisi"
               className="min-h-[40px] px-3 py-2 text-sm border border-[#d6deeb] rounded-lg bg-white text-slate-700 focus:outline-none focus:border-[#0f2147]"
             >
               <option value="Semua">Semua Divisi</option>
-              {masters.depts.map((d) => (
+              {departmentOptions.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
               ))}
             </select>
-          )}
+          </label>
         </div>
 
         <div className="inline-flex items-center border border-[#d6deeb] rounded-lg p-0.5 bg-[#f7f9fc] self-start lg:self-auto overflow-x-auto max-w-full">

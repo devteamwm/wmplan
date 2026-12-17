@@ -60,6 +60,14 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
   const [quarter, setQuarter] = useState<(typeof QUARTERS)[number]>('Semua');
   const [statusFilter, setStatusFilter] = useState<string>(defaultStatus);
   const [deptFilter, setDeptFilter] = useState<string>('Semua');
+  const departmentOptions =
+    user.role === 'Divisi'
+      ? user.departments.length > 0
+        ? user.departments
+        : user.department
+          ? [user.department]
+          : []
+      : masters.depts;
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ProgramRecord | null>(null);
@@ -343,7 +351,8 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
               />
             </div>
 
-            {user.role !== 'Divisi' && (
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 whitespace-nowrap">
+              Filter Divisi
               <select
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
@@ -351,13 +360,13 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                 className="min-h-[40px] px-3 py-2 text-sm border border-[#d6deeb] rounded-lg bg-white text-slate-700 focus:outline-none focus:border-[#0f2147]"
               >
                 <option value="Semua">Semua Divisi</option>
-                {masters.depts.map((d) => (
+                {departmentOptions.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
                 ))}
               </select>
-            )}
+            </label>
           </div>
 
           <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3">

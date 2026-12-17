@@ -1512,6 +1512,68 @@ export function createApiApp() {
     }
   });
 
+  app.patch('/api/masters', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
+    try {
+      const user = req.appUser!;
+      if (!['Superadmin', 'BOD', 'Finance'].includes(user.role)) {
+        res.status(403).json({
+          error: 'Hanya Superadmin, BOD, atau Finance yang dapat mengubah Master Data.',
+        });
+        return;
+      }
+
+      const body = req.body as { kind?: string; currentName?: string; name?: string };
+      const kind = String(body.kind ?? '');
+      const currentName = String(body.currentName ?? '').trim();
+      const name = String(body.name ?? '').trim();
+      if (
+        !VALID_MASTER_KINDS.includes(kind as (typeof VALID_MASTER_KINDS)[number]) ||
+        !currentName ||
+        !name
+      ) {
+        res.status(400).json({ error: 'Jenis dan nama master data wajib valid.' });
+        return;
+      }
+
+      const [existing] = await db
+        .select({ id: masterOptions.id })
+        .from(masterOptions)
+        .where(and(eq(masterOptions.kind, kind), eq(masterOptions.name, currentName)))
+        .limit(1);
+      if (!existing) {
+        res.status(404).json({ error: 'Item master data tidak ditemukan.' });
+        return;
+      }
+
+      const [duplicate] = await db
+        .select({ id: masterOptions.id })
+        .from(masterOptions)
+        .where(and(eq(masterOptions.kind, kind), eq(masterOptions.name, name)))
+        .limit(1);
+      if (duplicate && duplicate.id !== existing.id) {
+        res.status(409).json({ error: 'Nama master data tersebut sudah digunakan.' });
+        return;
+      }
+
+      await db
+        .update(masterOptions)
+        .set({ name })
+        .where(eq(masterOptions.id, existing.id));
+
+      res.json({ ok: true });
+    } catch (error: unknown) {
+      const pgCode =
+        (error as { code?: string; cause?: { code?: string } })?.code ||
+        (error as { cause?: { code?: string } })?.cause?.code;
+      if (pgCode === '23505') {
+        res.status(409).json({ error: 'Nama master data tersebut sudah digunakan.' });
+        return;
+      }
+      console.error('PATCH /api/masters error:', error);
+      res.status(500).json({ error: 'Gagal memperbarui master data.' });
+    }
+  });
+
   app.delete('/api/masters', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
     try {
       const user = req.appUser!;

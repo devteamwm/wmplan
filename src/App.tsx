@@ -440,6 +440,23 @@ export default function App() {
     showToast(`Master data "${name}" berhasil dihapus.`);
   };
 
+  const handleUpdateMaster = async (
+    kind: 'dept' | 'program_cat' | 'budget_cat' | 'item_cat',
+    currentName: string,
+    name: string,
+  ) => {
+    const res = await authFetch('/api/masters', {
+      method: 'PATCH',
+      body: JSON.stringify({ kind, currentName, name }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      throw new Error(data.error || `Gagal memperbarui master data (HTTP ${res.status}).`);
+    }
+    await loadWorkspace();
+    showToast(`Master data "${currentName}" diperbarui menjadi "${name}".`);
+  };
+
   const handleCreateEmployee = async (payload: {
     name: string;
     department: string;
@@ -937,6 +954,7 @@ export default function App() {
               <MasterDataView
                 masters={masters}
                 onAddMaster={handleAddMaster}
+                onUpdateMaster={handleUpdateMaster}
                 onDeleteMaster={handleDeleteMaster}
                 onCreateEmployee={handleCreateEmployee}
                 onUpdateEmployee={handleUpdateEmployee}

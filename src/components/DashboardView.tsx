@@ -252,11 +252,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Page Title Row */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0f2147]">
+          <h1 className="text-xl sm:text-2xl md:text-[26px] font-bold tracking-tight text-[#0f2147]">
             Dashboard Eksekutif
           </h1>
           <p className="text-sm text-slate-600 mt-1">
@@ -297,9 +297,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Role-Specific Actionable Notice */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-[#eef7f6] border border-[#c8e4e1] text-[13px] text-[#174240]">
-        <div className="flex items-start sm:items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-start sm:items-center gap-2.5">
           <Info className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0 text-[#0f766e]" />
-          <span>
+          <span className="min-w-0 leading-relaxed">
             {user.role === 'Divisi' ? (
               <>
                 Menampilkan pengajuan khusus divisi{' '}
@@ -352,18 +352,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Primary 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         {/* Hero KPI Card */}
         <button
           type="button"
           onClick={() => setDrilldown({ title: 'Seluruh Program Diajukan', rows: model.rows })}
-          className="text-left rounded-xl p-5 bg-gradient-to-br from-[#0f2147] to-[#1a3469] text-white border border-[#0f2147] hover:border-[#f28b28] transition-colors flex flex-col justify-between min-h-[120px]"
+          className="min-w-0 text-left rounded-xl p-3.5 sm:p-5 bg-gradient-to-br from-[#0f2147] to-[#1a3469] text-white border border-[#0f2147] hover:border-[#f28b28] transition-colors flex flex-col justify-between min-h-[120px]"
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-slate-300">Total Anggaran Diajukan</span>
             <Wallet className="w-4 h-4 text-[#f28b28] shrink-0" />
           </div>
-          <div className="text-2xl font-bold tracking-tight tabular-nums my-1.5">
+          <div className="text-xl sm:text-2xl font-bold tracking-tight tabular-nums my-1.5">
             {formatShortMoney(model.totalBudget)}
           </div>
           <div className="text-xs text-amber-200/90 tabular-nums truncate">
@@ -377,13 +377,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           onClick={() =>
             setDrilldown({ title: 'Program & RAB Disetujui BOD', rows: model.approvedRows })
           }
-          className="text-left rounded-xl p-5 bg-white border border-[#e4e9f2] hover:border-emerald-600 transition-colors flex flex-col justify-between min-h-[120px]"
+          className="min-w-0 text-left rounded-xl p-3.5 sm:p-5 bg-white border border-[#e4e9f2] hover:border-emerald-600 transition-colors flex flex-col justify-between min-h-[120px]"
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-slate-500">Anggaran Disetujui BOD</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
           </div>
-          <div className="text-2xl font-bold text-emerald-800 tabular-nums my-1.5">
+          <div className="text-xl sm:text-2xl font-bold text-emerald-800 tabular-nums my-1.5">
             {formatShortMoney(model.approvedTotal)}
           </div>
           <div className="text-xs text-slate-500 tabular-nums">
@@ -395,13 +395,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <button
           type="button"
           onClick={() => setDrilldown({ title: 'Program Aktif Diajukan', rows: model.rows })}
-          className="text-left rounded-xl p-5 bg-white border border-[#e4e9f2] hover:border-[#1e408a] transition-colors flex flex-col justify-between min-h-[120px]"
+          className="min-w-0 text-left rounded-xl p-3.5 sm:p-5 bg-white border border-[#e4e9f2] hover:border-[#1e408a] transition-colors flex flex-col justify-between min-h-[120px]"
         >
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-slate-500">Jumlah Program Aktif</span>
             <ClipboardList className="w-4 h-4 text-[#1e408a] shrink-0" />
           </div>
-          <div className="text-2xl font-bold text-[#0f2147] tabular-nums my-1.5">
+          <div className="text-xl sm:text-2xl font-bold text-[#0f2147] tabular-nums my-1.5">
             {model.rows.length}
           </div>
           <div className="text-xs text-slate-500">
@@ -412,7 +412,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </button>
 
         {/* KPI 4: Average */}
-        <div className="text-left rounded-xl p-5 bg-white border border-[#e4e9f2] flex flex-col justify-between min-h-[120px]">
+        <div className="min-w-0 text-left rounded-xl p-3.5 sm:p-5 bg-white border border-[#e4e9f2] flex flex-col justify-between min-h-[120px]">
           <div className="flex items-center justify-between gap-2 w-full">
             <span className="text-xs font-medium text-slate-500">Rata-rata per Program</span>
             <TrendingUp className="w-4 h-4 text-[#0f766e] shrink-0" />
@@ -426,7 +426,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Unified Executive Highlights Strip (Clean Hairline Dividers, Zero Card Clutter) */}
       <div className="bg-white border border-[#e4e9f2] rounded-xl overflow-hidden">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#eef2f7]">
+        <div className="grid grid-cols-1 divide-y divide-[#eef2f7] sm:grid-cols-2 sm:divide-y-0 sm:divide-x xl:grid-cols-4">
           <button
             type="button"
             disabled={!bestMonth || bestMonth.amount === 0}
@@ -438,7 +438,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 months: [bestMonth.m],
               })
             }
-            className="text-left px-5 py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors"
+            className="min-w-0 text-left px-3 py-3 sm:px-5 sm:py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors"
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
               <span>Bulan Puncak</span>
@@ -461,7 +461,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               model.cats[0] &&
               setDrilldown({ title: model.cats[0].name, rows: model.cats[0].items })
             }
-            className="text-left px-5 py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors"
+            className="min-w-0 text-left px-3 py-3 sm:px-5 sm:py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors"
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
               <span>Kategori Program Terbesar</span>
@@ -486,7 +486,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               model.needs[0] &&
               setDrilldown({ title: model.needs[0].name, lines: model.needs[0].items })
             }
-            className="text-left px-5 py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors sm:border-t xl:border-t-0 border-[#eef2f7]"
+            className="min-w-0 border-[#eef2f7] text-left px-3 py-3 sm:px-5 sm:py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors sm:border-t xl:border-t-0"
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
               <span>Kategori Kebutuhan Terbesar</span>
@@ -508,7 +508,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             type="button"
             disabled={!topPrograms[0]}
             onClick={() => topPrograms[0] && onOpenProgram(topPrograms[0].p.id)}
-            className="text-left px-5 py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors sm:border-t xl:border-t-0 border-[#eef2f7]"
+            className="min-w-0 border-[#eef2f7] text-left px-3 py-3 sm:px-5 sm:py-4 hover:bg-[#f9fbff] disabled:opacity-60 transition-colors sm:border-t xl:border-t-0"
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
               <span>Program Terbesar</span>
@@ -527,9 +527,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Primary Analytics Split: Monthly Chart + Group Consolidation Donut */}
-      <div className="grid grid-cols-1 xl:grid-cols-[1.2fr_1fr] gap-5">
+      <div className="grid min-w-0 grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5">
         {/* Monthly Distribution Panel */}
-        <section className="bg-white border border-[#e4e9f2] rounded-xl p-5 sm:p-6 flex flex-col">
+        <section className="min-w-0 bg-white border border-[#e4e9f2] rounded-xl p-4 sm:p-6 flex flex-col">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-[#0f2147]">Distribusi per Bulan</h2>
@@ -557,7 +557,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-3 mt-4 mb-3">
             <div>
-              <span className="text-2xl font-bold text-[#0f2147] tabular-nums">
+              <span className="text-xl sm:text-2xl font-bold text-[#0f2147] tabular-nums">
                 {formatMoney(monthSliceTotal)}
               </span>
               <span className="text-xs text-slate-500 ml-2">
@@ -583,7 +583,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           {/* Hover summary line */}
-          <div className="h-5 text-xs text-slate-600 mb-2 tabular-nums">
+          <div className="min-h-5 text-xs text-slate-600 mb-2 tabular-nums break-words">
             {hoveredMonth ? (
               <span>
                 <strong className="text-[#0f2147]">{hoveredMonth.name}:</strong>{' '}
@@ -718,7 +718,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </section>
 
         {/* Consolidation per Group Donut Panel */}
-        <section className="bg-white border border-[#e4e9f2] rounded-xl p-5 sm:p-6 flex flex-col">
+        <section className="min-w-0 bg-white border border-[#e4e9f2] rounded-xl p-4 sm:p-6 flex flex-col">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
             <div>
               <h2 className="text-base font-bold text-[#0f2147]">Konsolidasi per Grup</h2>
@@ -796,7 +796,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1 scroll-thin sm:max-h-[420px]">
                 {model.groups.map((g, idx) => {
                   const pct = model.totalBudget ? (100 * g.amount) / model.totalBudget : 0;
                   const deptCount = new Set(g.items.map((r) => r.p.department)).size;
@@ -930,6 +930,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
+        <p className="px-4 py-2 text-[11px] text-slate-500 md:hidden">
+          Geser tabel ke samping untuk melihat seluruh bulan.
+        </p>
         <div className="overflow-x-auto scroll-thin">
           <table className="w-full text-left text-xs whitespace-nowrap border-collapse">
             <thead className="bg-[#f8fafd] text-slate-500 border-b border-[#e4e9f2]">
@@ -1032,7 +1035,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* Two-Column Category Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-2 gap-5">
         <section className="bg-white border border-[#e4e9f2] rounded-xl overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-[#e4e9f2]">
             <h2 className="text-base font-bold text-[#0f2147]">Per Kategori Program</h2>
@@ -1152,7 +1155,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Top 10 Programs */}
       <section className="bg-white border border-[#e4e9f2] rounded-xl overflow-hidden">
-        <div className="px-5 py-4 sm:px-6 border-b border-[#e4e9f2]">
+        <div className="px-4 py-4 sm:px-6 border-b border-[#e4e9f2]">
           <h2 className="text-base font-bold text-[#0f2147]">Top 10 Program Terbesar</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Sepuluh program dengan nilai anggaran tahunan tertinggi. Klik judul untuk membuka detail.
@@ -1223,11 +1226,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="w-full text-left px-4 py-3.5 hover:bg-[#f9fbff] transition-colors space-y-1.5"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#0f2147] leading-snug">
+                  <span className="min-w-0 flex-1 break-words text-sm font-semibold text-[#0f2147] leading-snug">
                     <span className="font-mono-num text-slate-400 mr-1.5">{idx + 1}.</span>
                     {r.p.name}
                   </span>
-                  <StatusText status={r.p.status} compact />
+                  <span className="shrink-0">
+                    <StatusText status={r.p.status} compact />
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                   <span className="truncate">
@@ -1247,7 +1252,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Drilldown Modal */}
       {drilldown && (
         <div
-          className="fixed inset-0 z-50 bg-[#09152f]/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#09152f]/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDrilldown(null);
           }}
@@ -1255,11 +1260,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-4xl max-h-[85vh] bg-white rounded-2xl border border-slate-200 shadow-xl flex flex-col overflow-hidden"
+            className="w-full max-w-4xl max-h-[calc(100dvh-1rem)] sm:max-h-[85vh] bg-white rounded-2xl border border-slate-200 shadow-xl flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-4 px-6 py-4 bg-[#0f2147] text-white">
-              <div>
-                <h3 className="text-base font-bold">{drilldown.title}</h3>
+            <div className="flex items-center justify-between gap-3 px-4 py-3 sm:gap-4 sm:px-6 sm:py-4 bg-[#0f2147] text-white">
+              <div className="min-w-0">
+                <h3 className="break-words text-base font-bold">{drilldown.title}</h3>
                 <p className="text-xs text-slate-300 mt-0.5 tabular-nums">
                   {drilldown.lines
                     ? `${drilldown.lines.length} alokasi kebutuhan · ${formatMoney(
@@ -1287,7 +1292,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
             </div>
 
-            <div className="p-5 overflow-auto">
+            <div className="min-h-0 p-3 sm:p-5 overflow-auto">
               <div className="overflow-x-auto border border-slate-200 rounded-lg">
                 {drilldown.lines ? (
                   <table className="w-full text-left text-sm whitespace-nowrap">
@@ -1381,7 +1386,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Export Modal */}
       {exportOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#09152f]/50 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#09152f]/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setExportOpen(false);
           }}
@@ -1389,9 +1394,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
+            className="w-full max-w-md max-h-[calc(100dvh-1rem)] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-xl"
           >
-            <div className="flex items-center justify-between px-6 py-4 bg-[#0f2147] text-white">
+            <div className="sticky top-0 flex items-center justify-between px-4 py-4 sm:px-6 bg-[#0f2147] text-white">
               <h3 className="text-base font-bold">Ekspor Data Anggaran 2027</h3>
               <button
                 type="button"
@@ -1402,7 +1407,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-4 sm:p-6 space-y-4">
               <p className="text-xs text-slate-600 leading-relaxed">
                 Satu baris per item kebutuhan per bulan pelaksanaan. Format siap olah untuk Excel
                 maupun pivot table.
@@ -1433,14 +1438,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
                 </select>
               </div>
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => {
                     downloadExport(programs, exportScope, 'csv');
                     setExportOpen(false);
                   }}
-                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50"
                 >
                   Unduh CSV
                 </button>
@@ -1450,7 +1455,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     downloadExport(programs, exportScope, 'xlsx');
                     setExportOpen(false);
                   }}
-                  className="px-4 py-2 rounded-lg bg-[#0f2147] text-white text-sm font-semibold hover:bg-[#1a3469]"
+                  className="w-full sm:w-auto px-4 py-2 rounded-lg bg-[#0f2147] text-white text-sm font-semibold hover:bg-[#1a3469]"
                 >
                   Unduh Excel (.xlsx)
                 </button>

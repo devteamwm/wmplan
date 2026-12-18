@@ -42,6 +42,7 @@ export type WizardMode = 'divisi' | 'bod_direct' | 'finance_revise';
 export interface FullProgramPayload {
   id?: number;
   submit?: boolean;
+  supportFiles?: File[];
   approveAfter?: boolean;
   outcome?: 'submit_to_bod' | 'return_to_divisi';
   note?: string;
@@ -101,6 +102,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
   const isEdit = Boolean(editingProgram);
   const isReviewerMode = mode === 'bod_direct' || mode === 'finance_revise';
   const isSuperadmin = user.role === 'Superadmin' || user.isAdmin;
+  const isSubmittedEdit = mode === 'divisi' && editingProgram?.status === 'Submitted';
 
   const initialDepartment =
     source?.department || user.department || user.departments[0] || masters.depts[0] || '';
@@ -183,24 +185,15 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
         note: item.note || '',
       }));
     }
-    return [
-      {
-        name: '',
-        category: masters.itemCats[0] || 'Operasional',
-        allocation: 'Sekali saja',
-        month: '2027-01',
-        qty: 1,
-        unit: 'paket',
-        unitPrice: 0,
-        note: '',
-      },
-    ];
+    return [];
   });
   const [revisionNote, setRevisionNote] = useState('');
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [supportFiles, setSupportFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const supportFileInputRef = useRef<HTMLInputElement>(null);
 
   const startDate = `${startMonth}-01`;
   const endDate = monthEnd(endMonth);
@@ -283,7 +276,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
   };
 
   const removeItem = (idx: number) => {
-    setItems((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+    setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleCsvImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -304,6 +297,30 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
     }
   };
 
+  const handleSupportFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (supportFiles.length + selected.length > 5) {
+      setError('Maksimal 5 file pendukung untuk setiap program.');
+      return;
+    }
+    const invalidFile = selected.find(
+      (file) =>
+        !/\.(ppt|pptx|pdf|doc|docx|xls|xlsx)$/i.test(file.name) ||
+        file.size > 10 * 1024 * 1024,
+    );
+    if (invalidFile) {
+      setError(
+        invalidFile.size > 10 * 1024 * 1024
+          ? `${invalidFile.name} melebihi batas 10 MB.`
+          : `${invalidFile.name} bukan PDF, Word, PowerPoint, atau Excel.`,
+      );
+      return;
+    }
+    setError(null);
+    setSupportFiles((previous) => [...previous, ...selected]);
+  };
+
   const validateComplete = (): string | null => {
     if (!name.trim()) return 'Nama program wajib diisi.';
     if (!category.trim() || !picName.trim())
@@ -311,7 +328,6 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
     if (validMonths.length === 0) return 'Periode pelaksanaan harus berada di tahun 2027.';
     if (!objective.trim() || !indicator.trim())
       return 'Tujuan program dan indikator keberhasilan wajib diisi.';
-    if (items.length === 0) return 'Minimal satu baris item RAB harus ditambahkan.';
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       if (!it.name.trim() || !it.category.trim() || !it.unit.trim() || Number(it.qty) <= 0) {
@@ -369,6 +385,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
         approveAfter: opts.approveAfter,
         outcome: opts.outcome,
         note: revisionNote.trim(),
+        supportFiles,
         department,
         departmentId: masters.deptOptions.find((dept) => dept.name === department)?.id,
         name: name.trim(),
@@ -472,6 +489,17 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
             </div>
             <p className="text-amber-900 mt-1">{editingProgram.lastRevisionNote}</p>
           </div>
+        </div>
+      )}
+
+      {mode === 'divisi' && editingProgram?.status === 'Submitted' && (
+        <div className="p-4 rounded-xl bg-blue-50/75 border border-blue-200 flex items-start gap-3">
+          <ShieldAlert className="w-5 h-5 text-[#1e408a] shrink-0 mt-0.5" />
+          <p className="text-sm text-blue-950 leading-relaxed">
+            Pengajuan ini sudah dikirim ke BOD. Pilih <strong>Tarik &amp; Simpan Draft</strong>{' '}
+            untuk mengeluarkannya dari antrean BOD, atau <strong>Ajukan Perubahan ke BOD</strong>{' '}
+            untuk langsung mengirim perubahan.
+          </p>
         </div>
       )}
 
@@ -815,7 +843,11 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
           </div>
 
           <div className="divide-y divide-[#e4e9f2]">
-            {items.map((item, idx) => {
+            {items.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">
+                Belum ada item RAB. Klik <strong>Tambah Item RAB</strong> untuk mulai.
+              </p>
+            ) : items.map((item, idx) => {
               const subtotal = calcItemTotal(draftScheduleProxy, item);
               const mult = itemAllocationMonths(draftScheduleProxy, item).length;
               return (
@@ -839,10 +871,9 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        disabled={items.length <= 1}
                         onClick={() => removeItem(idx)}
                         title="Hapus baris"
-                        className="min-h-[34px] w-[34px] inline-flex items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50 disabled:opacity-40"
+                        className="min-h-[34px] w-[34px] inline-flex items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1028,7 +1059,13 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#eef2f7]">
-                    {items.map((it, idx) => (
+                    {items.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-4 text-center text-slate-500">
+                          Belum ada item RAB.
+                        </td>
+                      </tr>
+                    ) : items.map((it, idx) => (
                       <tr key={idx}>
                         <td className="py-2 pr-3 font-medium text-slate-800">
                           {it.name || '(Belum diisi)'}
@@ -1124,6 +1161,56 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
         </div>
       )}
 
+      {step === 3 && mode === 'divisi' && (
+        <section className="bg-white border border-[#e4e9f2] rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-start gap-3">
+            <Upload className="w-5 h-5 text-[#0f766e] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm font-bold text-[#0f2147]">File Pendukung</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Lampirkan dokumen pendukung. Maksimal 5 file, 10 MB per file (PDF, Word,
+                PowerPoint, atau Excel).
+              </p>
+            </div>
+          </div>
+          <input
+            ref={supportFileInputRef}
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+            onChange={handleSupportFilesChange}
+            className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[#eef7f6] file:px-4 file:py-2.5 file:text-xs file:font-semibold file:text-[#0f766e] hover:file:bg-[#dff1ef]"
+          />
+          {supportFiles.length > 0 && (
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+              {supportFiles.map((file, index) => (
+                <li
+                  key={`${file.name}-${file.lastModified}-${index}`}
+                  className="flex items-center justify-between gap-3 px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-slate-800">{file.name}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {(file.size / (1024 * 1024)).toFixed(2)} MB
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSupportFiles((previous) => previous.filter((_, fileIndex) => fileIndex !== index))
+                    }
+                    aria-label={`Hapus ${file.name} dari daftar lampiran`}
+                    className="shrink-0 rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {/* Footer Navigation & Action Bar */}
       <div className="bg-white border border-[#e4e9f2] rounded-xl p-4 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -1147,7 +1234,11 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
               <Save className="w-4 h-4 shrink-0" />
               <span>
                 {isSuperadmin
-                  ? 'Simpan Perubahan'
+                  ? isSubmittedEdit
+                    ? 'Tarik & Simpan Draft'
+                    : 'Simpan Perubahan'
+                  : editingProgram?.status === 'Submitted'
+                    ? 'Tarik & Simpan Draft'
                   : editingProgram?.status === 'Revision'
                     ? 'Simpan Perubahan'
                     : 'Simpan Draft'}
@@ -1158,14 +1249,27 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
 
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2">
           {step < 3 ? (
-            <button
-              type="button"
-              onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg bg-[#0f2147] text-white text-sm font-semibold hover:bg-[#1a3469] whitespace-nowrap"
-            >
-              <span>Lanjut ke {step === 1 ? 'Rincian RAB' : 'Review'}</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg bg-[#0f2147] text-white text-sm font-semibold hover:bg-[#1a3469] whitespace-nowrap"
+              >
+                <span>Lanjut ke {step === 1 ? 'Rincian RAB' : 'Review'}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+              {isSubmittedEdit && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => executeSave({ submit: true })}
+                  className="inline-flex items-center justify-center gap-2 min-h-[42px] px-5 py-2 rounded-lg bg-[#0f766e] text-white text-sm font-semibold hover:bg-[#0d645d] disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>{busy ? 'Mengirim…' : 'Ajukan Perubahan ke BOD'}</span>
+                </button>
+              )}
+            </>
           ) : mode === 'bod_direct' ? (
             <>
               <button
@@ -1208,7 +1312,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
                 <span>{busy ? 'Menyimpan…' : 'Simpan Revisi & Kirim ke BOD'}</span>
               </button>
             </>
-          ) : isSuperadmin ? null : (
+          ) : isSuperadmin && !isSubmittedEdit ? null : (
             <button
               type="button"
               disabled={busy}
@@ -1219,6 +1323,8 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
               <span>
                 {busy
                   ? 'Mengirim…'
+                  : editingProgram?.status === 'Submitted'
+                    ? 'Ajukan Perubahan ke BOD'
                   : editingProgram?.status === 'Revision'
                     ? 'Ajukan Ulang ke BOD'
                     : 'Submit ke BOD'}

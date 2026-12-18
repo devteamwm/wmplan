@@ -260,10 +260,11 @@ export default function App() {
 
   /* --------------------------- API Mutations --------------------------- */
   const handleSaveProgram = async (payload: FullProgramPayload) => {
+    const { supportFiles = [], ...programPayload } = payload;
     if (wizardMode === 'bod_direct' && payload.id) {
       const res = await authFetch(`/api/programs/${payload.id}/bod-direct-revise`, {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(programPayload),
       });
       const data = (await res.json()) as { id?: number; error?: string };
       if (!res.ok) {
@@ -282,7 +283,7 @@ export default function App() {
     if (wizardMode === 'finance_revise' && payload.id) {
       const res = await authFetch(`/api/programs/${payload.id}/finance-revise`, {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(programPayload),
       });
       const data = (await res.json()) as { id?: number; error?: string };
       if (!res.ok) {
@@ -302,13 +303,45 @@ export default function App() {
     const method = payload.id ? 'PUT' : 'POST';
     const res = await authFetch(url, {
       method,
-      body: JSON.stringify(payload),
+      body: JSON.stringify(programPayload),
     });
     const data = (await res.json()) as { id?: number; error?: string };
     if (!res.ok) {
       throw new Error(data.error || 'Gagal menyimpan pengajuan.');
     }
+
+    let uploadError: string | null = null;
+    if (data.id) {
+      for (const file of supportFiles) {
+        try {
+          const uploadRes = await authFetch(`/api/programs/${data.id}/attachments`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': file.type || 'application/octet-stream',
+              'X-File-Name': encodeURIComponent(file.name),
+            },
+            body: file,
+          });
+          const uploadData = (await uploadRes.json()) as { error?: string };
+          if (!uploadRes.ok) {
+            uploadError = `${file.name}: ${uploadData.error || 'Gagal mengunggah file.'}`;
+            break;
+          }
+        } catch (error: unknown) {
+          uploadError = `${file.name}: ${
+            error instanceof Error ? error.message : 'Gagal mengunggah file.'
+          }`;
+          break;
+        }
+      }
+    }
+
     await loadWorkspace();
+    if (uploadError) {
+      showToast(`Program tersimpan, tetapi lampiran belum seluruhnya terunggah. ${uploadError}`, 'err');
+      if (data.id) openProgram(data.id);
+      return;
+    }
     showToast(
       payload.submit
         ? 'Pengajuan program & RAB berhasil dikirim ke BOD.'

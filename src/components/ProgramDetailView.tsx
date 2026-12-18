@@ -1,12 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Download,
   Edit3,
+  Eye,
+  Paperclip,
   ShieldAlert,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -23,6 +27,15 @@ import {
 } from '../shared/planning.ts';
 import { StatusText } from './StatusText.tsx';
 import { TablePagination, useTablePagination } from './TablePagination.tsx';
+import { authFetch } from '../lib/firebase.ts';
+
+interface SupportFile {
+  name: string;
+  size: number;
+  createdAt: string;
+  url: string;
+  previewUrl: string | null;
+}
 
 interface ProgramDetailViewProps {
   user: AppUser;
@@ -61,10 +74,39 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [supportFiles, setSupportFiles] = useState<SupportFile[]>([]);
+  const [supportFilesLoading, setSupportFilesLoading] = useState(true);
+  const [supportFilesError, setSupportFilesError] = useState<string | null>(null);
+  const [previewFile, setPreviewFile] = useState<SupportFile | null>(null);
 
   const scheduled = useMemo(() => scheduleMonths(program), [program]);
   const originalTotal = useMemo(() => calcProgramTotal(program), [program]);
   const rabPagination = useTablePagination(program.items);
+
+  useEffect(() => {
+    let active = true;
+    setSupportFilesLoading(true);
+    setSupportFilesError(null);
+    authFetch(`/api/programs/${program.id}/attachments`)
+      .then(async (res) => {
+        const data = (await res.json()) as { files?: SupportFile[]; error?: string };
+        if (!res.ok) throw new Error(data.error || 'Gagal memuat file pendukung.');
+        if (active) setSupportFiles(data.files || []);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSupportFilesError(
+            error instanceof Error ? error.message : 'Gagal memuat file pendukung.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setSupportFilesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [program.id]);
 
   const canBodDirectEdit = user.role === 'BOD' && program.status !== 'Draft';
   const canBodDecide =
@@ -72,7 +114,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
     ['Submitted', 'Finance_Revised', 'Finance_Review'].includes(program.status);
   const canFinanceEdit = user.role === 'Finance' && program.status === 'Finance_Review';
   const canDivisiEdit =
-    (user.role === 'Divisi' && ['Draft', 'Revision'].includes(program.status)) ||
+    (user.role === 'Divisi' && ['Draft', 'Revision', 'Submitted'].includes(program.status)) ||
     user.role === 'Superadmin' ||
     user.isAdmin;
 
@@ -196,6 +238,8 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
                 <span>
                   {program.status === 'Revision'
                     ? 'Perbaiki & Ajukan Ulang'
+                    : program.status === 'Submitted'
+                      ? 'Edit Pengajuan Terkirim'
                     : 'Edit & Lanjutkan Draft'}
                 </span>
               </button>
@@ -489,6 +533,61 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
                   </div>
                 )}
               </div>
+
+              <section className="md:col-span-2 rounded-xl border border-[#e4e9f2] p-4 sm:p-5">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#0f2147]">
+                  <Paperclip className="h-4 w-4 text-[#0f766e]" />
+                  File Pendukung
+                </div>
+                {supportFilesLoading ? (
+                  <p className="mt-2 text-xs text-slate-500">Memuat file pendukung…</p>
+                ) : supportFilesError ? (
+                  <p role="alert" className="mt-2 text-xs text-red-700">
+                    {supportFilesError}
+                  </p>
+                ) : supportFiles.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-500">Belum ada file pendukung.</p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                    {supportFiles.map((file) => (
+                      <li
+                        key={`${file.name}-${file.createdAt}`}
+                        className="flex items-center justify-between gap-3 px-3 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-slate-800">
+                            {file.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {file.size ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` : ''}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {file.previewUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewFile(file)}
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#d6deeb] px-3 text-xs font-semibold text-[#0f2147] hover:bg-slate-50"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              Preview
+                            </button>
+                          )}
+                          <a
+                            href={file.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#d6deeb] px-3 text-xs font-semibold text-[#0f2147] hover:bg-slate-50"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Unduh
+                          </a>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             </div>
           )}
 
@@ -624,6 +723,57 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* PDF Preview Modal */}
+      {previewFile && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#09152f]/70 p-2 sm:p-5"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPreviewFile(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview ${previewFile.name}`}
+            className="flex h-[calc(100dvh-1rem)] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl sm:h-[calc(100dvh-2.5rem)]"
+          >
+            <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+              <h2 className="min-w-0 truncate text-sm font-bold text-[#0f2147]">
+                {previewFile.name}
+              </h2>
+              <div className="flex shrink-0 items-center gap-2">
+                <a
+                  href={previewFile.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0f2147] px-3 text-xs font-semibold text-white hover:bg-[#1a3469]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Unduh
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFile(null)}
+                  aria-label="Tutup preview"
+                  className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
+            <iframe
+              title={`Preview ${previewFile.name}`}
+              src={previewFile.previewUrl || undefined}
+              className="min-h-0 flex-1 bg-slate-100"
+              referrerPolicy="no-referrer"
+            />
+            <p className="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+              Jika preview tidak tampil di browser, unduh file untuk membukanya.
+            </p>
+          </section>
+        </div>
+      )}
 
       {/* BOD Decision Modal */}
       {bodModal && (

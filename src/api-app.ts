@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Response, type NextFunction } from 'express';
+import { randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from './db/index.js';
 import {
@@ -13,6 +14,7 @@ import {
 } from './db/schema.js';
 import { ensureSeeded } from './db/seed.js';
 import { requireAuth, type AuthRequest } from './middleware/auth.js';
+import { getSupportFilesStorage } from './lib/support-files.js';
 import {
   MONTHS_2027,
   periodMonths,
@@ -31,6 +33,20 @@ const VALID_EXEC_TYPES = ['One-off', 'Recurring', 'Continuous'] as const;
 const VALID_FREQS = ['Bulanan', 'Setiap 2 bulan', 'Kuartalan', 'Semesteran', 'Custom'] as const;
 const VALID_ALLOCS = ['Sekali saja', 'Setiap pelaksanaan', 'Bulan tertentu'] as const;
 const VALID_MASTER_KINDS = ['dept', 'program_cat', 'budget_cat', 'item_cat'] as const;
+const MAX_SUPPORT_FILE_BYTES = 10 * 1024 * 1024;
+const SUPPORT_FILE_MIME_TYPES: Record<string, string[]> = {
+  pdf: ['application/pdf'],
+  doc: ['application/msword'],
+  docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ppt: ['application/vnd.ms-powerpoint'],
+  pptx: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  xls: ['application/vnd.ms-excel'],
+  xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+};
+const supportFileBodyParser = express.raw({
+  type: () => true,
+  limit: MAX_SUPPORT_FILE_BYTES,
+});
 
 interface RegisteredRequest extends AuthRequest {
   appUser?: AppUser;
@@ -602,9 +618,7 @@ export function createApiApp() {
           res.status(400).json({ error: 'Lengkapi kategori, PIC, tujuan, dan indikator sebelum submit.' });
           return;
         }
-        const hasInvalidItem =
-          parsedItems.items.length === 0 ||
-          parsedItems.items.some(
+        const hasInvalidItem = parsedItems.items.some(
             (i) =>
               !i.name ||
               !i.category ||
@@ -614,8 +628,7 @@ export function createApiApp() {
           );
         if (hasInvalidItem) {
           res.status(400).json({
-            error:
-              'Minimal satu item RAB lengkap wajib diisi dan bulan alokasi harus berada dalam periode program.',
+            error: 'Lengkapi setiap item RAB yang ditambahkan dan pastikan bulan alokasi berada dalam periode program.',
           });
           return;
         }
@@ -689,7 +702,7 @@ export function createApiApp() {
     }
   });
 
-  // 4. Update program (Divisi own Draft / Revision only)
+  // 4. Update program (Divisi own Draft / Revision / Submitted)
   app.put('/api/programs/:id', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
     try {
       const user = req.appUser!;
@@ -712,8 +725,8 @@ export function createApiApp() {
         return;
       }
 
-      if (!isSuperadmin && !['Draft', 'Revision'].includes(existing.status)) {
-        res.status(400).json({ error: 'Hanya program berstatus Draft atau Revisi yang dapat diedit.' });
+      if (!isSuperadmin && !['Draft', 'Revision', 'Submitted'].includes(existing.status)) {
+        res.status(400).json({ error: 'Hanya program Draft, Revisi, atau Submitted yang dapat diedit.' });
         return;
       }
 
@@ -780,9 +793,7 @@ export function createApiApp() {
           res.status(400).json({ error: 'Lengkapi seluruh informasi program sebelum mengirim.' });
           return;
         }
-        const hasInvalidItem =
-          parsedItems.items.length === 0 ||
-          parsedItems.items.some(
+        const hasInvalidItem = parsedItems.items.some(
             (i) =>
               !i.name ||
               !i.category ||
@@ -792,20 +803,24 @@ export function createApiApp() {
           );
         if (hasInvalidItem) {
           res.status(400).json({
-            error:
-              'Minimal satu item RAB lengkap wajib diisi dan bulan alokasi harus berada dalam periode program.',
+            error: 'Lengkapi setiap item RAB yang ditambahkan dan pastikan bulan alokasi berada dalam periode program.',
           });
           return;
         }
       }
 
       const nextStatus: ProgramStatus =
-        isSuperadmin
-          ? (existing.status as ProgramStatus)
-          : submit
+        existing.status === 'Submitted'
+          ? submit
             ? 'Submitted'
-            : (existing.status as ProgramStatus);
+            : 'Draft'
+          : isSuperadmin
+            ? (existing.status as ProgramStatus)
+            : submit
+              ? 'Submitted'
+              : (existing.status as ProgramStatus);
       const wasRevision = existing.status === 'Revision';
+      const wasSubmitted = existing.status === 'Submitted';
 
       await db
         .update(programs)
@@ -851,22 +866,34 @@ export function createApiApp() {
       await recordLog(
         id,
         user,
-        isSuperadmin
-          ? 'Superadmin memperbarui detail program & RAB'
-          : submit
+        submit
           ? wasRevision
             ? 'Hasil revisi program & RAB diajukan ulang ke BOD'
-            : 'Pengajuan program & RAB dikirim ke BOD'
-          : 'Perubahan draft disimpan',
+            : wasSubmitted || existing.submittedDate
+              ? 'Perubahan pengajuan dikirim ulang ke BOD'
+              : 'Pengajuan program & RAB dikirim ke BOD'
+          : wasSubmitted
+            ? 'Pengajuan ditarik dari antrean BOD dan disimpan sebagai Draft'
+            : isSuperadmin
+              ? 'Superadmin memperbarui detail program & RAB'
+              : 'Perubahan draft disimpan',
       );
 
+      if (wasSubmitted && !submit) {
+        await db
+          .update(notifications)
+          .set({ isRead: true })
+          .where(and(eq(notifications.programId, id), eq(notifications.kind, 'submitted')));
+      }
+
       if (submit) {
+        const isResubmission = wasRevision || wasSubmitted || Boolean(existing.submittedDate);
         await createNotification({
           targetRole: 'BOD',
           programId: id,
           programCode: existing.code,
-          title: wasRevision ? `Pengajuan Ulang Revisi · ${name}` : `Pengajuan Baru · ${name}`,
-          message: `Divisi ${existing.department} telah mengirim ${wasRevision ? 'perbaikan revisi' : 'pengajuan baru'} untuk ditinjau BOD.`,
+          title: isResubmission ? `Pengajuan Ulang · ${name}` : `Pengajuan Baru · ${name}`,
+          message: `Divisi ${existing.department} telah mengirim ${isResubmission ? 'perubahan pengajuan' : 'pengajuan baru'} untuk ditinjau BOD.`,
           kind: 'submitted',
         });
       }
@@ -877,6 +904,182 @@ export function createApiApp() {
       res.status(500).json({ error: 'Gagal memperbarui pengajuan program.' });
     }
   });
+
+  app.get('/api/programs/:id/attachments', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
+    try {
+      const user = req.appUser!;
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'ID program tidak valid.' });
+        return;
+      }
+
+      const [program] = await db.select().from(programs).where(eq(programs.id, id)).limit(1);
+      if (!program) {
+        res.status(404).json({ error: 'Program tidak ditemukan.' });
+        return;
+      }
+
+      const canRead =
+        user.role === 'Superadmin' ||
+        user.role === 'BOD' ||
+        (user.role === 'Finance' && program.status !== 'Draft') ||
+        (user.role === 'Divisi' && user.departments.includes(program.department));
+      if (!canRead) {
+        res.status(403).json({ error: 'Anda tidak memiliki izin melihat lampiran program ini.' });
+        return;
+      }
+
+      const storage = await getSupportFilesStorage();
+      const { data: objects, error } = await storage.list(String(id), {
+        limit: 100,
+        sortBy: { column: 'created_at', order: 'asc' },
+      });
+      if (error) throw error;
+
+      const files = await Promise.all(
+        (objects || [])
+          .filter((object) => object.id)
+          .map(async (object) => {
+            const objectPath = `${id}/${object.name}`;
+            const name = String(object.metadata?.['originalName'] || object.name);
+            const { data: download, error: downloadError } = await storage.createSignedUrl(
+              objectPath,
+              600,
+              { download: name },
+            );
+            if (downloadError) throw downloadError;
+            const isPdf = name.toLowerCase().endsWith('.pdf');
+            const { data: preview, error: previewError } = isPdf
+              ? await storage.createSignedUrl(objectPath, 600)
+              : { data: null, error: null };
+            if (previewError) throw previewError;
+            return {
+              name,
+              size: Number(object.metadata?.['size']) || 0,
+              createdAt: object.created_at,
+              url: download.signedUrl,
+              previewUrl: preview?.signedUrl ?? null,
+            };
+          }),
+      );
+
+      res.json({ files });
+    } catch (error) {
+      console.error('GET /api/programs/:id/attachments error:', error);
+      const message =
+        error instanceof Error && error.message.startsWith('Lampiran belum dikonfigurasi.')
+          ? error.message
+          : 'Gagal memuat lampiran program.';
+      res.status(message.startsWith('Lampiran belum dikonfigurasi.') ? 503 : 500).json({ error: message });
+    }
+  });
+
+  app.post(
+    '/api/programs/:id/attachments',
+    requireAuth,
+    requireRegistered,
+    (req, res, next) => {
+      supportFileBodyParser(req, res, (error?: unknown) => {
+        if (!error) {
+          next();
+          return;
+        }
+        const status = (error as { status?: number }).status;
+        res.status(status === 413 ? 413 : 400).json({
+          error: status === 413 ? 'Ukuran file maksimal 10 MB.' : 'File tidak dapat dibaca.',
+        });
+      });
+    },
+    async (req: RegisteredRequest, res) => {
+      try {
+        const user = req.appUser!;
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          res.status(400).json({ error: 'ID program tidak valid.' });
+          return;
+        }
+
+        const [program] = await db.select().from(programs).where(eq(programs.id, id)).limit(1);
+        if (!program) {
+          res.status(404).json({ error: 'Program tidak ditemukan.' });
+          return;
+        }
+
+        const canUpload =
+          user.role === 'Divisi' &&
+          user.departments.includes(program.department) &&
+          ['Draft', 'Revision', 'Submitted'].includes(program.status);
+        if (!canUpload) {
+          res.status(403).json({ error: 'Anda tidak memiliki izin menambah lampiran program ini.' });
+          return;
+        }
+
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          res.status(400).json({ error: 'File kosong atau tidak terbaca.' });
+          return;
+        }
+
+        let originalName: string;
+        try {
+          originalName = decodeURIComponent(req.get('x-file-name') || '').trim();
+        } catch {
+          res.status(400).json({ error: 'Nama file tidak valid.' });
+          return;
+        }
+        if (
+          !originalName ||
+          originalName.length > 180 ||
+          /[/\\\u0000-\u001f]/.test(originalName)
+        ) {
+          res.status(400).json({ error: 'Nama file tidak valid.' });
+          return;
+        }
+
+        const extension = originalName.split('.').pop()?.toLowerCase() || '';
+        const allowedMimeTypes = SUPPORT_FILE_MIME_TYPES[extension];
+        const contentType = (req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (
+          !allowedMimeTypes ||
+          (contentType &&
+            contentType !== 'application/octet-stream' &&
+            !allowedMimeTypes.includes(contentType))
+        ) {
+          res.status(400).json({
+            error: 'Format lampiran harus PPT, PPTX, PDF, DOC, DOCX, XLS, atau XLSX.',
+          });
+          return;
+        }
+
+        const safeName = originalName.replace(/[^A-Za-z0-9._-]/g, '_');
+        const objectPath = `${id}/${randomUUID()}-${safeName}`;
+        const storage = await getSupportFilesStorage();
+        const { data: existingFiles, error: listError } = await storage.list(String(id), {
+          limit: 5,
+        });
+        if (listError) throw listError;
+        if ((existingFiles || []).length >= 5) {
+          res.status(400).json({ error: 'Maksimal 5 file pendukung untuk setiap program.' });
+          return;
+        }
+        const { error } = await storage.upload(objectPath, req.body, {
+          contentType: contentType || allowedMimeTypes[0],
+          upsert: false,
+          metadata: { originalName, uploadedBy: user.email },
+        });
+        if (error) throw error;
+
+        res.status(201).json({ name: originalName });
+      } catch (error) {
+        console.error('POST /api/programs/:id/attachments error:', error);
+        const message =
+          error instanceof Error && error.message.startsWith('Lampiran belum dikonfigurasi.')
+            ? error.message
+            : 'Gagal mengunggah lampiran program.';
+        res.status(message.startsWith('Lampiran belum dikonfigurasi.') ? 503 : 500).json({ error: message });
+      }
+    },
+  );
 
   // 5. Delete draft program (Divisi only, Draft only)
   app.delete('/api/programs/:id', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
@@ -1190,8 +1393,8 @@ export function createApiApp() {
       }
 
       const parsedItems = validateItems(body.items ?? [], months);
-      if (!parsedItems.valid || parsedItems.items.length === 0) {
-        res.status(400).json({ error: parsedItems.error || 'Minimal satu item RAB lengkap wajib diisi.' });
+      if (!parsedItems.valid) {
+        res.status(400).json({ error: parsedItems.error });
         return;
       }
       const hasInvalidItem = parsedItems.items.some(
@@ -1240,20 +1443,22 @@ export function createApiApp() {
         .where(eq(programs.id, id));
 
       await db.delete(rabItems).where(eq(rabItems.programId, id));
-      await db.insert(rabItems).values(
-        parsedItems.items.map((item, idx) => ({
-          programId: id,
-          name: item.name,
-          category: item.category,
-          allocation: item.allocation,
-          month: item.month,
-          qty: item.qty,
-          unit: item.unit,
-          unitPrice: item.unitPrice,
-          note: item.note,
-          sortOrder: idx,
-        })),
-      );
+      if (parsedItems.items.length > 0) {
+        await db.insert(rabItems).values(
+          parsedItems.items.map((item, idx) => ({
+            programId: id,
+            name: item.name,
+            category: item.category,
+            allocation: item.allocation,
+            month: item.month,
+            qty: item.qty,
+            unit: item.unit,
+            unitPrice: item.unitPrice,
+            note: item.note,
+            sortOrder: idx,
+          })),
+        );
+      }
 
       await recordLog(
         id,
@@ -1401,8 +1606,8 @@ export function createApiApp() {
 
       if (Array.isArray(body.items)) {
         const parsed = validateItems(body.items, months);
-        if (!parsed.valid || parsed.items.length === 0) {
-          res.status(400).json({ error: parsed.error || 'Minimal satu item RAB harus tersedia.' });
+        if (!parsed.valid) {
+          res.status(400).json({ error: parsed.error });
           return;
         }
         const hasInvalidItem = parsed.items.some(
@@ -1420,20 +1625,22 @@ export function createApiApp() {
           return;
         }
         await db.delete(rabItems).where(eq(rabItems.programId, id));
-        await db.insert(rabItems).values(
-          parsed.items.map((item, idx) => ({
-            programId: id,
-            name: item.name,
-            category: item.category,
-            allocation: item.allocation,
-            month: item.month,
-            qty: item.qty,
-            unit: item.unit,
-            unitPrice: item.unitPrice,
-            note: item.note,
-            sortOrder: idx,
-          })),
-        );
+        if (parsed.items.length > 0) {
+          await db.insert(rabItems).values(
+            parsed.items.map((item, idx) => ({
+              programId: id,
+              name: item.name,
+              category: item.category,
+              allocation: item.allocation,
+              month: item.month,
+              qty: item.qty,
+              unit: item.unit,
+              unitPrice: item.unitPrice,
+              note: item.note,
+              sortOrder: idx,
+            })),
+          );
+        }
       }
 
       const nextStatus: ProgramStatus = outcome === 'return_to_divisi' ? 'Revision' : 'Finance_Revised';

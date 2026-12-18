@@ -20,6 +20,7 @@ import {
   type ProgramRecord,
 } from '../shared/planning.ts';
 import { StatusText } from './StatusText.tsx';
+import { TablePagination, useTablePagination } from './TablePagination.tsx';
 
 interface ProgramsViewProps {
   user: AppUser;
@@ -130,6 +131,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
       return true;
     });
   }, [programs, quarter, deptFilter, statusFilter, search]);
+  const pagination = useTablePagination(filtered);
 
   const eligibleForBulk = useMemo(
     () =>
@@ -450,7 +452,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#eef2f7] text-sm">
-                  {filtered.map((p) => {
+                  {pagination.pageItems.map((p) => {
                     const total = calcProgramTotal(p);
                     const canBulk = ['Submitted', 'Finance_Revised', 'Finance_Review'].includes(
                       p.status,
@@ -626,7 +628,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                 </div>
               )}
 
-              {filtered.map((p) => {
+              {pagination.pageItems.map((p) => {
                 const total = calcProgramTotal(p);
                 const canBulk = ['Submitted', 'Finance_Revised', 'Finance_Review'].includes(
                   p.status,
@@ -742,6 +744,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                 );
               })}
             </div>
+            <TablePagination {...pagination} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />
           </>
         )}
       </div>

@@ -28,6 +28,7 @@ import {
   type AllocationType,
   type AppUser,
   type ExecutionType,
+  type EmployeeRecord,
   type FrequencyType,
   type MasterDataMap,
   type ProgramRecord,
@@ -45,6 +46,7 @@ export interface FullProgramPayload {
   outcome?: 'submit_to_bod' | 'return_to_divisi';
   note?: string;
   department: string;
+  departmentId?: number;
   name: string;
   category: string;
   executionType: ExecutionType;
@@ -66,6 +68,11 @@ interface ProgramWizardViewProps {
   mode?: WizardMode;
   editingProgram?: ProgramRecord | null;
   duplicateSource?: ProgramRecord | null;
+  onCreateEmployee: (payload: {
+    name: string;
+    department: string;
+    position: string;
+  }) => Promise<EmployeeRecord>;
   onCancel: () => void;
   onSave: (payload: FullProgramPayload) => Promise<void>;
 }
@@ -86,6 +93,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
   mode = 'divisi',
   editingProgram,
   duplicateSource,
+  onCreateEmployee,
   onCancel,
   onSave,
 }) => {
@@ -94,7 +102,18 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
   const isReviewerMode = mode === 'bod_direct' || mode === 'finance_revise';
   const isSuperadmin = user.role === 'Superadmin' || user.isAdmin;
 
-  const initialDepartment = source?.department || user.department || masters.depts[0] || '';
+  const initialDepartment =
+    source?.department || user.department || user.departments[0] || masters.depts[0] || '';
+  const selectableDepartments =
+    mode === 'bod_direct' || isSuperadmin
+      ? masters.depts
+      : mode === 'divisi' && user.role === 'Divisi'
+        ? user.departments.length > 0
+          ? user.departments
+          : user.department
+            ? [user.department]
+            : []
+        : [];
 
   const defaultPic = useMemo(() => {
     if (source?.picName) return source.picName;
@@ -351,6 +370,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
         outcome: opts.outcome,
         note: revisionNote.trim(),
         department,
+        departmentId: masters.deptOptions.find((dept) => dept.name === department)?.id,
         name: name.trim(),
         category,
         executionType,
@@ -549,7 +569,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
               />
             </div>
 
-            {(mode === 'bod_direct' || isSuperadmin) && (
+            {(mode === 'bod_direct' || isSuperadmin || (mode === 'divisi' && user.role === 'Divisi')) && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Divisi Pelaksana *
@@ -559,7 +579,7 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
                   onChange={(e) => handleDepartmentChange(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-sm border border-[#d6deeb] rounded-lg bg-white focus:outline-none focus:border-[#0f2147]"
                 >
-                  {masters.depts.map((d) => (
+                  {selectableDepartments.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
@@ -589,22 +609,13 @@ export const ProgramWizardView: React.FC<ProgramWizardViewProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Penanggung Jawab / PIC (Divisi {department}) *
               </label>
-              {department.trim().toLowerCase() === 'legal and compliance' ? (
-                <input
-                  type="text"
-                  value={picName}
-                  onChange={(e) => setPicName(e.target.value)}
-                  placeholder="Masukkan nama Penanggung Jawab / PIC"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#d6deeb] rounded-lg focus:outline-none focus:border-[#0f2147]"
-                />
-              ) : (
-                <EmployeeCombobox
-                  employees={masters.employees}
-                  department={department}
-                  value={picName}
-                  onChange={setPicName}
-                />
-              )}
+              <EmployeeCombobox
+                employees={masters.employees}
+                department={department}
+                value={picName}
+                onChange={setPicName}
+                onAddEmployee={onCreateEmployee}
+              />
             </div>
 
             <div>

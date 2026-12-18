@@ -15,6 +15,7 @@ import {
 } from '../shared/planning.ts';
 import { downloadExport } from '../lib/export.ts';
 import { StatusText } from './StatusText.tsx';
+import { TablePagination, useTablePagination } from './TablePagination.tsx';
 
 /* -------------------------------------------------------------------------- */
 /* 1. Scorecard & Recap View                                                  */
@@ -84,6 +85,8 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
     () => deptSummary.reduce((sum, r) => sum + r.totalBudget, 0),
     [deptSummary],
   );
+  const departmentPagination = useTablePagination(deptSummary);
+  const programPagination = useTablePagination(scopedPrograms);
 
   return (
     <div className="space-y-6">
@@ -164,7 +167,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                deptSummary.map((r) => (
+                departmentPagination.pageItems.map((r) => (
                   <tr key={r.dept} className="hover:bg-[#f9fbff]">
                     <td className="py-3 px-5">
                       <div className="font-semibold text-[#0f2147]">{r.dept}</div>
@@ -197,7 +200,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
               Belum ada data pengajuan untuk ditampilkan.
             </div>
           ) : (
-            deptSummary.map((r) => (
+            departmentPagination.pageItems.map((r) => (
               <div key={r.dept} className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -228,6 +231,11 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
             ))
           )}
         </div>
+        <TablePagination
+          {...departmentPagination}
+          onPageChange={departmentPagination.setPage}
+          onPageSizeChange={departmentPagination.setPageSize}
+        />
       </div>
 
       {/* Program Ledger */}
@@ -251,7 +259,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#eef2f7]">
-              {scopedPrograms.map((p) => (
+              {programPagination.pageItems.map((p) => (
                 <tr key={p.id} className="hover:bg-[#f9fbff]">
                   <td className="py-3 px-5">
                     <button
@@ -281,7 +289,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
 
         {/* Mobile Program Ledger List */}
         <div className="md:hidden divide-y divide-[#eef2f7]">
-          {scopedPrograms.map((p) => (
+          {programPagination.pageItems.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -301,6 +309,11 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({
             </button>
           ))}
         </div>
+        <TablePagination
+          {...programPagination}
+          onPageChange={programPagination.setPage}
+          onPageSizeChange={programPagination.setPageSize}
+        />
       </div>
     </div>
   );
@@ -328,7 +341,7 @@ interface MasterDataViewProps {
     name: string;
     department: string;
     position: string;
-  }) => Promise<void>;
+  }) => Promise<EmployeeRecord>;
   onUpdateEmployee: (
     id: number,
     payload: { name: string; department: string; position: string },
@@ -430,6 +443,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
       return `${e.name} ${e.position} ${e.department}`.toLowerCase().includes(q);
     });
   }, [masters.employees, empFilterDept, empSearch]);
+  const employeePagination = useTablePagination(filteredEmployees);
 
   const handleAdd = async (kind: 'dept' | 'program_cat' | 'budget_cat' | 'item_cat') => {
     const val = (inputs[kind] || '').trim();
@@ -679,7 +693,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
 
         {/* Desktop Employee Table */}
-        <div className="hidden md:block overflow-x-auto max-h-[380px] overflow-y-auto scroll-thin">
+        <div className="hidden md:block overflow-x-auto scroll-thin">
           <table className="w-full text-left border-collapse text-sm">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[#e4e9f2] bg-[#f8fafd] text-xs text-slate-500">
@@ -697,7 +711,7 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredEmployees.map((emp) => (
+                employeePagination.pageItems.map((emp) => (
                   <tr key={emp.id} className="hover:bg-[#f9fbff]">
                     <td className="py-2.5 px-5 font-semibold text-[#0f2147]">{emp.name}</td>
                     <td className="py-2.5 px-3 text-slate-700">{emp.position}</td>
@@ -734,13 +748,13 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
         </div>
 
         {/* Mobile Employee Directory List */}
-        <div className="md:hidden divide-y divide-[#eef2f7] max-h-[420px] overflow-y-auto scroll-thin">
+        <div className="md:hidden divide-y divide-[#eef2f7]">
           {filteredEmployees.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">
               Belum ada karyawan yang cocok dengan filter saat ini.
             </div>
           ) : (
-            filteredEmployees.map((emp) => (
+            employeePagination.pageItems.map((emp) => (
               <div key={emp.id} className="p-4 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="font-semibold text-sm text-[#0f2147]">{emp.name}</div>
@@ -768,6 +782,11 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
             ))
           )}
         </div>
+        <TablePagination
+          {...employeePagination}
+          onPageChange={employeePagination.setPage}
+          onPageSizeChange={employeePagination.setPageSize}
+        />
       </div>
 
       {/* Reference Master Cards */}
@@ -1117,6 +1136,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ programs, onOpenProg
         .includes(q),
     );
   }, [allLogs, search]);
+  const logPagination = useTablePagination(filtered);
 
   return (
     <div className="space-y-6">
@@ -1147,7 +1167,7 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ programs, onOpenProg
           </div>
         ) : (
           <div className="divide-y divide-[#eef2f7]">
-            {filtered.map((log) => (
+            {logPagination.pageItems.map((log) => (
               <div
                 key={log.id}
                 className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-start justify-between gap-2 hover:bg-[#f9fbff]"
@@ -1179,6 +1199,11 @@ export const AuditLogView: React.FC<AuditLogViewProps> = ({ programs, onOpenProg
             ))}
           </div>
         )}
+        <TablePagination
+          {...logPagination}
+          onPageChange={logPagination.setPage}
+          onPageSizeChange={logPagination.setPageSize}
+        />
       </div>
     </div>
   );

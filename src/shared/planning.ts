@@ -20,7 +20,9 @@ export interface AppUser {
   displayName: string;
   role: UserRole;
   department: string | null;
+  departmentId?: number | null;
   departments: string[];
+  departmentIds: number[];
   isAdmin: boolean;
   active: boolean;
   createdAt?: string;
@@ -58,6 +60,7 @@ export interface ProgramRecord {
   id: number;
   code: string;
   department: string;
+  departmentId?: number | null;
   name: string;
   category: string;
   executionType: ExecutionType;
@@ -99,12 +102,19 @@ export interface EmployeeRecord {
   id: number;
   name: string;
   department: string;
+  departmentId?: number | null;
   position: string;
   active: boolean;
 }
 
+export interface DepartmentOption {
+  id: number;
+  name: string;
+}
+
 export interface MasterDataMap {
   depts: string[];
+  deptOptions: DepartmentOption[];
   programCats: string[];
   budgetCats: string[];
   itemCats: string[];

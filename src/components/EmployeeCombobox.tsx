@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search, User } from 'lucide-react';
+import { Check, ChevronDown, Search, User, UserPlus } from 'lucide-react';
 import { formatEmployeePicLabel, type EmployeeRecord } from '../shared/planning.ts';
 
 interface EmployeeComboboxProps {
@@ -7,6 +7,11 @@ interface EmployeeComboboxProps {
   department: string;
   value: string;
   onChange: (picLabel: string) => void;
+  onAddEmployee: (payload: {
+    name: string;
+    department: string;
+    position: string;
+  }) => Promise<EmployeeRecord>;
   placeholder?: string;
 }
 
@@ -23,20 +28,56 @@ export const EmployeeCombobox: React.FC<EmployeeComboboxProps> = ({
   department,
   value,
   onChange,
+  onAddEmployee,
   placeholder = 'Cari & pilih karyawan sesuai divisi…',
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPosition, setNewPosition] = useState('');
+  const [addBusy, setAddBusy] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [recentlyAdded, setRecentlyAdded] = useState<EmployeeRecord | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const deptEmployees = useMemo(() => {
     const cleanDept = department.trim().toLowerCase();
-    return employees
+    const available = recentlyAdded
+      ? [...employees.filter((employee) => employee.id !== recentlyAdded.id), recentlyAdded]
+      : employees;
+    return available
       .filter((e) => e.active && e.department.trim().toLowerCase() === cleanDept)
       .sort((a, b) => a.name.localeCompare(b.name, 'id'));
-  }, [employees, department]);
+  }, [employees, department, recentlyAdded]);
+
+  const handleAddEmployee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newName.trim();
+    const position = newPosition.trim();
+    if (!name || !position) {
+      setAddError('Nama dan jabatan PIC wajib diisi.');
+      return;
+    }
+
+    setAddBusy(true);
+    setAddError(null);
+    try {
+      const employee = await onAddEmployee({ name, department, position });
+      setRecentlyAdded(employee);
+      onChange(formatEmployeePicLabel(employee));
+      setNewName('');
+      setNewPosition('');
+      setShowAddForm(false);
+      setOpen(false);
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : 'Gagal menambahkan PIC.');
+    } finally {
+      setAddBusy(false);
+    }
+  };
 
   const options = useMemo<ComboboxOption[]>(() => {
     const list: ComboboxOption[] = deptEmployees.map((emp) => ({
@@ -147,6 +188,67 @@ export const EmployeeCombobox: React.FC<EmployeeComboboxProps> = ({
           }`}
         />
       </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setShowAddForm((visible) => !visible);
+          setAddError(null);
+        }}
+        className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0f766e] hover:text-[#115e59]"
+      >
+        <UserPlus className="h-3.5 w-3.5" />
+        Tambah PIC ke daftar divisi
+      </button>
+
+      {showAddForm && (
+        <form
+          onSubmit={handleAddEmployee}
+          className="mt-2 space-y-2 rounded-lg border border-[#d6e8e4] bg-[#f7fbfa] p-3"
+        >
+          <div className="text-xs font-semibold text-[#0f2147]">
+            PIC baru · {department || 'Pilih divisi'}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              autoFocus
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Nama PIC"
+              aria-label="Nama PIC baru"
+              className="w-full rounded-md border border-[#d6deeb] bg-white px-3 py-2 text-sm focus:border-[#0f2147] focus:outline-none"
+            />
+            <input
+              value={newPosition}
+              onChange={(e) => setNewPosition(e.target.value)}
+              placeholder="Jabatan"
+              aria-label="Jabatan PIC baru"
+              className="w-full rounded-md border border-[#d6deeb] bg-white px-3 py-2 text-sm focus:border-[#0f2147] focus:outline-none"
+            />
+          </div>
+          {addError && <p className="text-xs text-red-600">{addError}</p>}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={addBusy}
+              onClick={() => {
+                setShowAddForm(false);
+                setAddError(null);
+              }}
+              className="rounded-md px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={addBusy || !department}
+              className="rounded-md bg-[#0f2147] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#193465] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {addBusy ? 'Menyimpan…' : 'Simpan & pilih PIC'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {open && (
         <div className="absolute z-40 mt-1.5 w-full bg-white border border-[#d6deeb] rounded-xl shadow-lg overflow-hidden">

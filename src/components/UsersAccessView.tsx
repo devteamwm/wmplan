@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Edit3, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import type { AppUser, MasterDataMap, UserRole } from '../shared/planning.ts';
+import { TablePagination, useTablePagination } from './TablePagination.tsx';
 
 interface UsersAccessViewProps {
   currentUser: AppUser;
@@ -18,6 +19,7 @@ interface UsersAccessViewProps {
       displayName: string;
       role: UserRole;
       departments: string[];
+      departmentIds: number[];
       active: boolean;
     },
   ) => Promise<void>;
@@ -27,10 +29,18 @@ interface UsersAccessViewProps {
 const BASE_ROLES: UserRole[] = ['Divisi', 'BOD', 'Finance'];
 const ALL_ROLES: UserRole[] = ['Divisi', 'BOD', 'Finance', 'Superadmin'];
 
-function formatDepartments(user: AppUser): string {
+function formatDepartments(user: AppUser, masters: MasterDataMap): string {
   const departments =
-    user.departments.length > 0 ? user.departments : user.department ? [user.department] : [];
-  return departments.join(', ') || '—';
+    user.departmentIds?.length > 0
+      ? user.departmentIds
+          .map((id) => masters.deptOptions.find((department) => department.id === id)?.name)
+          .filter((name): name is string => Boolean(name))
+      : user.departments.length > 0
+        ? user.departments.filter((department) => masters.depts.includes(department))
+        : user.department && masters.depts.includes(user.department)
+          ? [user.department]
+          : [];
+  return [...new Set(departments)].join(', ') || '—';
 }
 
 export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
@@ -41,6 +51,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
   onUpdateUser,
   onDeleteUser,
 }) => {
+  const pagination = useTablePagination(users);
   const canAssignSuperadmin = currentUser.role === 'Superadmin' || currentUser.isAdmin;
   const assignableRoles = canAssignSuperadmin ? ALL_ROLES : BASE_ROLES;
 
@@ -95,9 +106,25 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
     setEditing(u);
     setEditName(u.displayName);
     setEditRole(u.role);
-    setEditDepartments(
-      u.departments.length > 0 ? u.departments : u.department ? [u.department] : [],
-    );
+    const departmentOptions = masters.deptOptions ?? [];
+    const storedIds = (u.departmentIds ?? []).length > 0
+      ? u.departmentIds
+      : u.departmentId
+        ? [u.departmentId]
+        : [];
+    const namesFromIds = storedIds
+      .map((id) => departmentOptions.find((option) => option.id === id)?.name)
+      .filter((name): name is string => Boolean(name));
+    const storedNames = u.departments.length > 0
+      ? u.departments
+      : u.department
+        ? [u.department]
+        : [];
+    const selectedNames =
+      namesFromIds.length === storedIds.length && namesFromIds.length > 0
+        ? namesFromIds
+        : storedNames;
+    setEditDepartments([...new Set(selectedNames)].filter((name) => masters.depts.includes(name)));
     setEditActive(u.active);
     setEditError(null);
   };
@@ -115,6 +142,17 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
         displayName: editName.trim() || editing.displayName,
         role: editRole,
         departments: editRole === 'Divisi' ? editDepartments : [],
+        departmentIds: editRole === 'Divisi'
+          ? (() => {
+              const options = masters.deptOptions ?? [];
+              const matching = editDepartments
+                .map((name) => options.find((option) => option.name === name))
+                .filter((option) => option !== undefined);
+              return matching.length === editDepartments.length
+                ? matching.map((option) => option.id)
+                : [];
+            })()
+          : [],
         active: editActive,
       });
       setEditing(null);
@@ -276,7 +314,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#eef2f7]">
-              {users.map((u) => {
+              {pagination.pageItems.map((u) => {
                 const isMe = u.id === currentUser.id;
                 return (
                   <tr key={u.id} className="hover:bg-[#f9fbff]">
@@ -294,7 +332,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
                       {u.isAdmin ? ' · Admin' : ''}
                     </td>
                     <td className="py-3.5 px-3 text-xs text-slate-600">
-                      {u.role === 'Divisi' ? formatDepartments(u) : 'Seluruh Divisi'}
+                      {u.role === 'Divisi' ? formatDepartments(u, masters) : 'Seluruh Divisi'}
                     </td>
                     <td className="py-3.5 px-3 text-xs font-semibold">
                       <span className={u.active ? 'text-emerald-700' : 'text-red-600'}>
@@ -332,7 +370,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
 
         {/* Mobile Registered Users List */}
         <div className="md:hidden divide-y divide-[#eef2f7]">
-          {users.map((u) => {
+          {pagination.pageItems.map((u) => {
             const isMe = u.id === currentUser.id;
             return (
               <div key={u.id} className="p-4 space-y-2">
@@ -361,7 +399,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
                       {u.role}
                       {u.isAdmin ? ' · Admin' : ''}
                     </span>{' '}
-                    · {u.role === 'Divisi' ? formatDepartments(u) : 'Seluruh Divisi'}
+                    · {u.role === 'Divisi' ? formatDepartments(u, masters) : 'Seluruh Divisi'}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -388,6 +426,7 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
             );
           })}
         </div>
+        <TablePagination {...pagination} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} />
       </div>
 
       {/* Edit Modal */}
@@ -437,23 +476,27 @@ export const UsersAccessView: React.FC<UsersAccessViewProps> = ({
                     Divisi yang dapat diakses *
                   </label>
                   <div className="max-h-48 overflow-y-auto rounded-lg border border-[#d6deeb] divide-y divide-[#eef2f7]">
-                    {masters.depts.map((d) => (
-                      <label key={d} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700">
+                    {masters.depts.map((departmentName) => {
+                      const departmentId = (masters.deptOptions ?? [])
+                        .find((option) => option.name === departmentName)?.id;
+                      return (
+                      <label key={departmentId ?? departmentName} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700">
                         <input
                           type="checkbox"
-                          checked={editDepartments.includes(d)}
+                          checked={editDepartments.includes(departmentName)}
                           onChange={(e) =>
                             setEditDepartments((current) =>
                               e.target.checked
-                                ? [...current, d]
-                                : current.filter((department) => department !== d),
+                                ? [...current, departmentName]
+                                : current.filter((name) => name !== departmentName),
                             )
                           }
                           className="rounded border-slate-300"
                         />
-                        <span>{d}</span>
+                        <span>{departmentName}</span>
                       </label>
-                    ))}
+                    );
+                    })}
                     {masters.depts.length === 0 && (
                       <div className="px-3 py-2 text-xs text-slate-500">Belum ada data divisi.</div>
                     )}

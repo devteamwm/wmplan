@@ -22,6 +22,7 @@ import {
   type ProgramRecord,
 } from '../shared/planning.ts';
 import { StatusText } from './StatusText.tsx';
+import { TablePagination, useTablePagination } from './TablePagination.tsx';
 
 interface ProgramDetailViewProps {
   user: AppUser;
@@ -63,6 +64,7 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
 
   const scheduled = useMemo(() => scheduleMonths(program), [program]);
   const originalTotal = useMemo(() => calcProgramTotal(program), [program]);
+  const rabPagination = useTablePagination(program.items);
 
   const canBodDirectEdit = user.role === 'BOD' && program.status !== 'Draft';
   const canBodDecide =
@@ -505,11 +507,11 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#eef2f7]">
-                    {program.items.map((item, idx) => {
+                    {rabPagination.pageItems.map((item, idx) => {
                       const months = itemAllocationMonths(program, item);
                       const subtotal = calcItemTotal(program, item);
                       return (
-                        <tr key={item.id ?? idx}>
+                        <tr key={item.id ?? rabPagination.startItem + idx - 1}>
                           <td className="py-3 pr-4">
                             <div className="font-semibold text-[#0f2147]">{item.name}</div>
                             <div className="text-xs text-slate-500">
@@ -550,11 +552,11 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
 
               {/* Mobile RAB Cards */}
               <div className="md:hidden divide-y divide-[#eef2f7]">
-                {program.items.map((item, idx) => {
+                {rabPagination.pageItems.map((item, idx) => {
                   const months = itemAllocationMonths(program, item);
                   const subtotal = calcItemTotal(program, item);
                   return (
-                    <div key={item.id ?? idx} className="py-3.5 first:pt-0 space-y-1.5">
+                    <div key={item.id ?? rabPagination.startItem + idx - 1} className="py-3.5 first:pt-0 space-y-1.5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="font-semibold text-sm text-[#0f2147]">{item.name}</div>
@@ -585,6 +587,11 @@ export const ProgramDetailView: React.FC<ProgramDetailViewProps> = ({
                   </span>
                 </div>
               </div>
+              <TablePagination
+                {...rabPagination}
+                onPageChange={rabPagination.setPage}
+                onPageSizeChange={rabPagination.setPageSize}
+              />
             </>
           )}
 

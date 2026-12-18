@@ -14,6 +14,7 @@ import {
 } from '../shared/planning.ts';
 import { downloadExport } from '../lib/export.ts';
 import { StatusText } from './StatusText.tsx';
+import { TablePagination, useTablePagination } from './TablePagination.tsx';
 
 interface TimelineGanttViewProps {
   user: AppUser;
@@ -70,6 +71,7 @@ export const TimelineGanttView: React.FC<TimelineGanttViewProps> = ({
       })
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
   }, [programs, deptFilter, quarterFilter, search]);
+  const pagination = useTablePagination(filtered);
 
   const handleDropMonth = async (programId: number, targetMonthIdx: number) => {
     setDraggedId(null);
@@ -240,7 +242,7 @@ export const TimelineGanttView: React.FC<TimelineGanttViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#eef2f7] text-xs">
-                {filtered.map((p) => {
+                {pagination.pageItems.map((p) => {
                   const spanMonths = new Set(periodMonths(p));
                   const execMonths = new Set(scheduleMonths(p));
                   const startM = Number(p.startDate.slice(5, 7));
@@ -386,6 +388,11 @@ export const TimelineGanttView: React.FC<TimelineGanttViewProps> = ({
                 })}
               </tbody>
             </table>
+            <TablePagination
+              {...pagination}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+            />
           </div>
         )}
       </div>

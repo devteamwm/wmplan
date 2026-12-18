@@ -17,6 +17,7 @@ import {
 import { auth, authFetch, logOut } from './lib/firebase.ts';
 import type {
   AppUser,
+  EmployeeRecord,
   MasterDataMap,
   NotificationItem,
   ProgramRecord,
@@ -75,6 +76,7 @@ export default function App() {
   const [user, setUser] = useState<AppUser | null>(null);
   const [masters, setMasters] = useState<MasterDataMap>({
     depts: [],
+    deptOptions: [],
     programCats: [],
     budgetCats: [],
     itemCats: [],
@@ -461,17 +463,21 @@ export default function App() {
     name: string;
     department: string;
     position: string;
-  }) => {
+  }): Promise<EmployeeRecord> => {
     const res = await authFetch('/api/employees', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = (await res.json()) as { error?: string; employee?: EmployeeRecord };
     if (!res.ok) {
       throw new Error(data.error || 'Gagal mendaftarkan karyawan.');
     }
+    if (!data.employee) {
+      throw new Error('Data PIC berhasil diproses tetapi respons karyawan tidak tersedia.');
+    }
     await loadWorkspace();
     showToast(`Karyawan ${payload.name} (${payload.position}) didaftarkan di ${payload.department}.`);
+    return data.employee;
   };
 
   const handleUpdateEmployee = async (
@@ -525,6 +531,7 @@ export default function App() {
       displayName: string;
       role: UserRole;
       departments: string[];
+      departmentIds: number[];
       active: boolean;
     },
   ) => {
@@ -898,6 +905,7 @@ export default function App() {
                 mode={wizardMode}
                 editingProgram={editingProgram}
                 duplicateSource={duplicateSource}
+                onCreateEmployee={handleCreateEmployee}
                 onCancel={() => {
                   if (wizardMode !== 'divisi' && editingProgram) {
                     openProgram(editingProgram.id);

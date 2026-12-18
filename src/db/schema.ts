@@ -18,7 +18,9 @@ export const users = pgTable('users', {
   displayName: text('display_name').notNull(),
   role: text('role').notNull(), // 'Divisi' | 'BOD' | 'Finance'
   department: text('department'), // Required when role === 'Divisi'
+  departmentId: integer('department_id').references(() => masterOptions.id, { onDelete: 'set null' }),
   departments: text('departments').array().notNull().default([]),
+  departmentIds: integer('department_ids').array().notNull().default([]),
   isAdmin: boolean('is_admin').notNull().default(false),
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -43,6 +45,7 @@ export const employees = pgTable(
     id: serial('id').primaryKey(),
     name: text('name').notNull(),
     department: text('department').notNull(),
+    departmentId: integer('department_id').references(() => masterOptions.id, { onDelete: 'set null' }),
     position: text('position').notNull(), // Jabatan karyawan
     active: boolean('active').notNull().default(true),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -55,6 +58,7 @@ export const programs = pgTable('programs', {
   id: serial('id').primaryKey(),
   code: text('code').notNull().unique(),
   department: text('department').notNull(),
+  departmentId: integer('department_id').references(() => masterOptions.id, { onDelete: 'set null' }),
   name: text('name').notNull(),
   category: text('category').notNull(),
   executionType: text('execution_type').notNull().default('One-off'), // 'One-off' | 'Recurring' | 'Continuous'

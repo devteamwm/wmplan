@@ -60,7 +60,9 @@ function toAppUser(row: typeof users.$inferSelect): AppUser {
     displayName: row.displayName,
     role: row.role as UserRole,
     department: row.department ?? departments[0] ?? null,
+    departmentId: row.departmentId,
     departments,
+    departmentIds: row.departmentIds ?? [],
     isAdmin: row.isAdmin,
     active: row.active,
     createdAt: row.createdAt?.toISOString(),
@@ -130,6 +132,7 @@ async function loadMasters(): Promise<MasterDataMap> {
 
     const map: MasterDataMap = {
       depts: [],
+      deptOptions: [],
       programCats: [],
       budgetCats: [],
       itemCats: [],
@@ -138,6 +141,7 @@ async function loadMasters(): Promise<MasterDataMap> {
           id: e.id,
           name: e.name,
           department: e.department,
+          departmentId: e.departmentId,
           position: e.position,
           active: e.active,
         }),
@@ -145,7 +149,10 @@ async function loadMasters(): Promise<MasterDataMap> {
     };
 
     for (const r of rows) {
-      if (r.kind === 'dept') map.depts.push(r.name);
+      if (r.kind === 'dept') {
+        map.depts.push(r.name);
+        map.deptOptions.push({ id: r.id, name: r.name });
+      }
       else if (r.kind === 'program_cat') map.programCats.push(r.name);
       else if (r.kind === 'budget_cat') map.budgetCats.push(r.name);
       else if (r.kind === 'item_cat') map.itemCats.push(r.name);
@@ -244,6 +251,7 @@ async function loadProgramsForUser(user: AppUser): Promise<ProgramRecord[]> {
       id: p.id,
       code: p.code,
       department: p.department,
+      departmentId: p.departmentId,
       name: p.name,
       category: p.category,
       executionType: p.executionType as ProgramRecord['executionType'],
@@ -541,6 +549,7 @@ export function createApiApp() {
 
       const body = req.body as Record<string, unknown>;
       const submit = Boolean(body.submit);
+      const requestedDepartmentId = Number(body.departmentId);
       const name = String(body.name ?? '').trim();
       const category = String(body.category ?? '').trim();
       const executionType = String(body.executionType ?? 'One-off') as ProgramRecord['executionType'];
@@ -553,6 +562,19 @@ export function createApiApp() {
       const timelineNote = String(body.timelineNote ?? '').trim();
       const rabCategory = String(body.rabCategory ?? 'Operasional').trim();
       const picName = String(body.picName ?? user.displayName).trim();
+      const [departmentOption] = Number.isInteger(requestedDepartmentId) && requestedDepartmentId > 0
+        ? await db.select({ id: masterOptions.id, name: masterOptions.name })
+            .from(masterOptions)
+            .where(and(eq(masterOptions.kind, 'dept'), eq(masterOptions.id, requestedDepartmentId)))
+            .limit(1)
+        : [undefined];
+      const department = departmentOption?.name
+        ?? user.department
+        ?? user.departments[0];
+      if (!department || (user.departments.length > 0 && !user.departments.includes(department))) {
+        res.status(403).json({ error: 'Divisi program tidak sesuai dengan akses akun.' });
+        return;
+      }
 
       if (!name) {
         res.status(400).json({ error: 'Nama program wajib diisi.' });
@@ -606,7 +628,8 @@ export function createApiApp() {
         .insert(programs)
         .values({
           code,
-          department: user.department ?? user.departments[0],
+          department,
+          departmentId: departmentOption?.id ?? user.departmentId ?? null,
           name,
           category: category || 'Operasional',
           executionType,
@@ -696,9 +719,32 @@ export function createApiApp() {
 
       const body = req.body as Record<string, unknown>;
       const submit = Boolean(body.submit);
-      const department = isSuperadmin
-        ? String(body.department ?? existing.department).trim() || existing.department
+      const requestedDepartmentId = Number(body.departmentId);
+      const requestedDepartmentName = String(body.department ?? '').trim();
+      let department = isSuperadmin
+        ? requestedDepartmentName || existing.department
         : existing.department;
+      const [departmentOption] = Number.isInteger(requestedDepartmentId) && requestedDepartmentId > 0
+        ? await db.select({ id: masterOptions.id, name: masterOptions.name })
+            .from(masterOptions)
+            .where(and(eq(masterOptions.kind, 'dept'), eq(masterOptions.id, requestedDepartmentId)))
+            .limit(1)
+        : await db.select({ id: masterOptions.id, name: masterOptions.name })
+            .from(masterOptions)
+            .where(and(
+              eq(masterOptions.kind, 'dept'),
+              eq(masterOptions.name, requestedDepartmentName || department),
+            ))
+            .limit(1);
+      if ((requestedDepartmentId > 0 || requestedDepartmentName) && !departmentOption) {
+        res.status(400).json({ error: 'Divisi program tidak ditemukan pada Master Data.' });
+        return;
+      }
+      if (departmentOption?.name) department = departmentOption.name;
+      if (!isSuperadmin && user.role === 'Divisi' && !user.departments.includes(department)) {
+        res.status(403).json({ error: 'Divisi tujuan tidak termasuk cakupan akses akun Anda.' });
+        return;
+      }
       const name = String(body.name ?? existing.name).trim();
       const category = String(body.category ?? existing.category).trim();
       const executionType = String(body.executionType ?? existing.executionType) as ProgramRecord['executionType'];
@@ -765,6 +811,7 @@ export function createApiApp() {
         .update(programs)
         .set({
           department,
+          departmentId: departmentOption?.id ?? existing.departmentId ?? null,
           name,
           category,
           executionType,
@@ -1572,6 +1619,56 @@ export function createApiApp() {
         .set({ name })
         .where(eq(masterOptions.id, existing.id));
 
+      if (kind === 'dept') {
+        const allUsers = await db.select().from(users);
+        const affectedUsers = allUsers.filter((affected) =>
+          affected.departmentId === existing.id ||
+          affected.departmentIds?.includes(existing.id) ||
+          affected.department === currentName ||
+          affected.departments?.includes(currentName),
+        );
+        await Promise.all(affectedUsers.map((affected) =>
+          db.update(users).set({
+            department: affected.department === currentName ? name : affected.department,
+            departmentId: affected.departmentId === existing.id
+              ? existing.id
+              : affected.departmentId,
+            departments: (() => {
+              const departments = [...new Set(affected.departments.map((department) =>
+                department === currentName ? name : department,
+              ))];
+              const isScopedById =
+                affected.departmentId === existing.id ||
+                affected.departmentIds?.includes(existing.id);
+              if (isScopedById && affected.department === currentName && !departments.includes(name)) {
+                departments.push(name);
+              }
+              return [...new Set(departments)];
+            })(),
+            departmentIds: affected.departmentIds?.includes(existing.id)
+              ? affected.departmentIds
+              : affected.departmentId === existing.id
+                ? [...new Set([...(affected.departmentIds ?? []), existing.id])]
+                : affected.departmentIds ?? [],
+          }).where(eq(users.id, affected.id)),
+        ));
+        await Promise.all([
+          db.update(employees).set({
+            department: name,
+          }).where(
+            sql`${employees.departmentId} = ${existing.id} OR ${employees.department} = ${currentName}`,
+          ),
+          db.update(programs).set({
+            department: name,
+          }).where(
+            sql`${programs.departmentId} = ${existing.id} OR ${programs.department} = ${currentName}`,
+          ),
+          db.update(notifications).set({
+            targetDepartment: name,
+          }).where(eq(notifications.targetDepartment, currentName)),
+        ]);
+      }
+
       res.json({ ok: true });
     } catch (error: unknown) {
       const pgCode =
@@ -1604,6 +1701,26 @@ export function createApiApp() {
         return;
       }
 
+      if (kind === 'dept') {
+        const [dept] = await db.select({ id: masterOptions.id })
+          .from(masterOptions)
+          .where(and(eq(masterOptions.kind, 'dept'), eq(masterOptions.name, name)))
+          .limit(1);
+        if (dept) {
+          const [programUse, employeeUse, userUse] = await Promise.all([
+            db.select({ id: programs.id }).from(programs).where(eq(programs.departmentId, dept.id)).limit(1),
+            db.select({ id: employees.id }).from(employees).where(eq(employees.departmentId, dept.id)).limit(1),
+            db.select({ id: users.id }).from(users).where(eq(users.departmentId, dept.id)).limit(1),
+          ]);
+          if (programUse.length || employeeUse.length || userUse.length) {
+            res.status(409).json({
+              error: 'Divisi tidak dapat dihapus karena masih digunakan oleh program, karyawan, atau akun pengguna.',
+            });
+            return;
+          }
+        }
+      }
+
       const deleted = await db
         .delete(masterOptions)
         .where(and(eq(masterOptions.kind, kind), eq(masterOptions.name, name)))
@@ -1621,17 +1738,10 @@ export function createApiApp() {
     }
   });
 
-  // 11b. Employee Directory (PIC per Divisi & Jabatan) — Superadmin, BOD, Finance
+  // 11b. Employee Directory (PIC per Divisi & Jabatan)
   app.post('/api/employees', requireAuth, requireRegistered, async (req: RegisteredRequest, res) => {
     try {
       const actor = req.appUser!;
-      if (!['Superadmin', 'BOD', 'Finance'].includes(actor.role)) {
-        res.status(403).json({
-          error: 'Hanya Superadmin, BOD, atau Finance yang dapat mendaftarkan karyawan.',
-        });
-        return;
-      }
-
       const body = req.body as { name?: string; department?: string; position?: string };
       const name = String(body.name ?? '').trim();
       const department = String(body.department ?? '').trim();
@@ -1643,18 +1753,37 @@ export function createApiApp() {
         });
         return;
       }
+      const [departmentOption] = await db.select({ id: masterOptions.id })
+        .from(masterOptions)
+        .where(and(eq(masterOptions.kind, 'dept'), eq(masterOptions.name, department)))
+        .limit(1);
+      if (!departmentOption) {
+        res.status(400).json({ error: 'Divisi tidak ditemukan pada Master Data.' });
+        return;
+      }
+
+      const canManageAllEmployees = ['Superadmin', 'BOD', 'Finance'].includes(actor.role);
+      const canManageOwnDivision = actor.role === 'Divisi' && actor.departments.includes(department);
+      if (!canManageAllEmployees && !canManageOwnDivision) {
+        res.status(403).json({
+          error: 'Anda hanya dapat mendaftarkan PIC untuk divisi yang menjadi cakupan akses Anda.',
+        });
+        return;
+      }
 
       const [created] = await db
         .insert(employees)
         .values({
           name,
           department,
+          departmentId: departmentOption?.id ?? null,
           position,
           active: true,
         })
         .onConflictDoUpdate({
           target: [employees.name, employees.department],
           set: {
+            departmentId: departmentOption.id,
             position,
             active: true,
             updatedAt: new Date(),
@@ -1714,12 +1843,17 @@ export function createApiApp() {
         res.status(400).json({ error: 'Nama karyawan, divisi, dan jabatan wajib diisi.' });
         return;
       }
+      const [departmentOption] = await db.select({ id: masterOptions.id })
+        .from(masterOptions)
+        .where(and(eq(masterOptions.kind, 'dept'), eq(masterOptions.name, nextDept)))
+        .limit(1);
 
       const [updated] = await db
         .update(employees)
         .set({
           name: nextName,
           department: nextDept,
+          departmentId: departmentOption?.id ?? null,
           position: nextPos,
           active: nextActive,
           updatedAt: new Date(),
@@ -1822,6 +1956,16 @@ export function createApiApp() {
         res.status(400).json({ error: 'Pilih divisi untuk pengguna dengan role Divisi.' });
         return;
       }
+      const [departmentOption] = role === 'Divisi'
+        ? await db.select({ id: masterOptions.id })
+            .from(masterOptions)
+            .where(and(eq(masterOptions.kind, 'dept'), eq(masterOptions.name, department ?? '')))
+            .limit(1)
+        : [undefined];
+      if (role === 'Divisi' && !departmentOption) {
+        res.status(400).json({ error: 'Divisi tidak ditemukan pada Master Data.' });
+        return;
+      }
 
       const [existingByEmail] = await db.select().from(users).where(eq(users.email, email)).limit(1);
       if (existingByEmail?.role === 'Superadmin' && actor.role !== 'Superadmin' && !actor.isAdmin) {
@@ -1836,7 +1980,9 @@ export function createApiApp() {
           displayName: displayName || email.split('@')[0],
           role,
           department,
+          departmentId: departmentOption?.id ?? null,
           departments,
+          departmentIds: departmentOption?.id ? [departmentOption.id] : [],
           isAdmin: role === 'Superadmin',
           active: true,
         })
@@ -1847,6 +1993,8 @@ export function createApiApp() {
             role,
             department,
             departments,
+            departmentId: departmentOption?.id ?? null,
+            departmentIds: departmentOption?.id ? [departmentOption.id] : [],
             isAdmin: role === 'Superadmin' ? true : existingByEmail?.isAdmin ?? false,
             active: true,
             updatedAt: new Date(),
@@ -1881,6 +2029,7 @@ export function createApiApp() {
         role?: UserRole;
         department?: string | null;
         departments?: string[];
+        departmentIds?: number[];
         active?: boolean;
       };
 
@@ -1897,32 +2046,41 @@ export function createApiApp() {
         res.status(403).json({ error: 'Hanya Superadmin yang dapat mengelola role Superadmin.' });
         return;
       }
-      const requestedDepartments = Array.isArray(body.departments)
-        ? body.departments
-        : body.department !== undefined
-          ? [body.department]
-          : target.departments?.length
-            ? target.departments
-            : target.department
-              ? [target.department]
-              : [];
-      const nextDepartments =
+      const departmentOptions =
         nextRole === 'Divisi'
-          ? [...new Set(requestedDepartments
-              .filter((department): department is string => typeof department === 'string')
-              .map((department) => department.trim())
-              .filter(Boolean))]
+          ? await db.select({ id: masterOptions.id, name: masterOptions.name })
+              .from(masterOptions)
+              .where(eq(masterOptions.kind, 'dept'))
           : [];
-      if (nextRole === 'Divisi' && nextDepartments.length === 0) {
-        res.status(400).json({ error: 'Pilih minimal satu divisi untuk role Divisi.' });
+      const requestedDepartmentIds = nextRole === 'Divisi' && Array.isArray(body.departmentIds)
+        ? [...new Set(body.departmentIds.filter((id): id is number => Number.isInteger(id) && id > 0))]
+        : [];
+      const normalizedOptions =
+        requestedDepartmentIds.length > 0
+          ? departmentOptions.filter((option) => requestedDepartmentIds.includes(option.id))
+          : departmentOptions.filter((option) =>
+              Array.isArray(body.departments) && body.departments.includes(option.name),
+            );
+      const normalizedDepartments = [...new Set(
+        normalizedOptions.map((option) => option.name),
+      )];
+      const normalizedDepartmentIds = normalizedOptions.map((option) => option.id);
+      if (nextRole === 'Divisi' && normalizedDepartments.length === 0) {
+        res.status(400).json({ error: 'Divisi yang dipilih tidak ditemukan pada Master Data.' });
         return;
       }
       const nextDept =
         nextRole === 'Divisi'
-          ? target.department && nextDepartments.includes(target.department)
+          ? target.department && normalizedDepartments.includes(target.department)
             ? target.department
-            : nextDepartments[0]
+            : normalizedDepartments[0]
           : null;
+      const [nextDepartmentOption] = nextDept
+        ? await db.select({ id: masterOptions.id })
+            .from(masterOptions)
+            .where(and(eq(masterOptions.kind, 'dept'), eq(masterOptions.name, nextDept)))
+            .limit(1)
+        : [undefined];
       const nextActive = typeof body.active === 'boolean' ? body.active : target.active;
       if (target.id === actor.id && !nextActive) {
         res.status(400).json({ error: 'Anda tidak dapat menonaktifkan akun Anda sendiri.' });
@@ -1935,7 +2093,9 @@ export function createApiApp() {
           displayName: String(body.displayName ?? target.displayName).trim() || target.displayName,
           role: nextRole,
           department: nextDept,
-          departments: nextDepartments,
+          departmentId: nextDepartmentOption?.id ?? null,
+          departments: normalizedDepartments,
+          departmentIds: normalizedDepartmentIds,
           isAdmin: nextRole === 'Superadmin' ? true : target.isAdmin,
           active: nextActive,
           updatedAt: new Date(),

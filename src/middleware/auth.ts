@@ -24,7 +24,7 @@ export const requireAuth = async (
   }
 
   try {
-    req.user = await adminAuth.verifyIdToken(token);
+    req.user = await adminAuth.verifyIdToken(token) as unknown as DecodedIdToken;
     next();
     return;
   } catch (error) {
